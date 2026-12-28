@@ -102,6 +102,7 @@ export function HorariosManager({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncAlmocoEquipe, setSyncAlmocoEquipe] = useState(false);
 
   const diasAtuais = aba === "barbearia" ? lojaDias : (barbeirosDias[aba] ?? lojaDias);
   const isBarbearia = aba === "barbearia";
@@ -144,6 +145,30 @@ export function HorariosManager({
     }
   }
 
+  function aplicarAlmocoNosDiasUteis(origem: DiaState) {
+    setSaved(false);
+    setError(null);
+    const aplicar = (list: DiaState[]) =>
+      list.map((d) =>
+        d.dia_semana >= 1 && d.dia_semana <= 5 && d.ativo
+          ? {
+              ...d,
+              almocoAtivo: origem.almocoAtivo,
+              almocoInicio: origem.almocoInicio,
+              almocoFim: origem.almocoFim,
+            }
+          : d
+      );
+    if (isBarbearia) {
+      setLojaDias(aplicar);
+    } else {
+      setBarbeirosDias((prev) => ({
+        ...prev,
+        [aba]: aplicar(prev[aba] ?? lojaDias),
+      }));
+    }
+  }
+
   function copiarDaLoja() {
     if (isBarbearia) return;
     setSaved(false);
@@ -163,6 +188,7 @@ export function HorariosManager({
       const payload = isBarbearia
         ? {
             escopo: "barbearia",
+            sync_almoco_equipe: syncAlmocoEquipe,
             dias: lojaDias.map((d) => ({
               dia_semana: d.dia_semana,
               aberto: d.ativo,
@@ -354,65 +380,84 @@ export function HorariosManager({
                   )}
                 </div>
 
-                {/* Linha de pausas (Almoço e Janta opcional) */}
+                {/* Linha de pausas (Almoço com toggle explícito + Janta opcional) */}
                 {d.ativo && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-border-subtle/70 pt-3">
-                    {d.almocoAtivo ? (
-                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 py-1.5">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-lunch-ink">
-                          <Utensils className="h-3.5 w-3.5" />
-                          Almoço
-                        </span>
-                        <TimePicker
-                          size="sm"
-                          variant="lunch"
-                          minuteStep={15}
-                          value={d.almocoInicio}
-                          onChange={(val) =>
-                            updateDia(meta.valor, { almocoInicio: val })
-                          }
-                        />
-                        <span className="text-xs text-lunch-ink/75">até</span>
-                        <TimePicker
-                          size="sm"
-                          variant="lunch"
-                          minuteStep={15}
-                          value={d.almocoFim}
-                          onChange={(val) =>
-                            updateDia(meta.valor, { almocoFim: val })
-                          }
-                        />
+                  <div className="mt-3 space-y-2.5 border-t border-border-subtle/70 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                          <Switch
+                            checked={d.almocoAtivo}
+                            onChange={(checked) =>
+                              updateDia(meta.valor, {
+                                almocoAtivo: checked,
+                                almocoInicio: d.almocoInicio || "12:00",
+                                almocoFim: d.almocoFim || "13:00",
+                              })
+                            }
+                            label={`Ter intervalo de almoço em ${meta.nome}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDia(meta.valor, {
+                                almocoAtivo: !d.almocoAtivo,
+                                almocoInicio: d.almocoInicio || "12:00",
+                                almocoFim: d.almocoFim || "13:00",
+                              })
+                            }
+                            className="cursor-pointer"
+                          >
+                            Ter intervalo de almoço
+                          </button>
+                        </div>
+
+                        {d.almocoAtivo && (
+                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 py-1.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-lunch-ink">
+                              <Utensils className="h-3 w-3" />
+                              Início do almoço
+                            </span>
+                            <TimePicker
+                              size="sm"
+                              variant="lunch"
+                              minuteStep={15}
+                              value={d.almocoInicio}
+                              onChange={(val) =>
+                                updateDia(meta.valor, { almocoInicio: val })
+                              }
+                            />
+                            <span className="text-[11px] font-semibold text-lunch-ink">
+                              Fim do almoço
+                            </span>
+                            <TimePicker
+                              size="sm"
+                              variant="lunch"
+                              minuteStep={15}
+                              value={d.almocoFim}
+                              onChange={(val) =>
+                                updateDia(meta.valor, { almocoFim: val })
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {meta.valor >= 1 && meta.valor <= 5 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            updateDia(meta.valor, { almocoAtivo: false })
-                          }
-                          aria-label={`Remover almoço de ${meta.nome}`}
-                          title="Remover pausa de almoço"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-lunch-ink/75 hover:bg-lunch-border/40 hover:text-lunch-ink cursor-pointer"
+                          onClick={() => aplicarAlmocoNosDiasUteis(d)}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:border-accent/50 hover:text-ink cursor-pointer"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <Copy className="h-3 w-3" />
+                          Aplicar este almoço nos dias úteis
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateDia(meta.valor, {
-                            almocoAtivo: true,
-                            almocoInicio: d.almocoInicio || "12:00",
-                            almocoFim: d.almocoFim || "13:00",
-                          })
-                        }
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-border-subtle bg-input px-2.5 text-xs font-medium text-ink-muted transition hover:border-lunch-border hover:bg-lunch-bg hover:text-lunch-ink cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Adicionar almoço
-                      </button>
-                    )}
+                      )}
+                    </div>
 
+                    <div>
                     {d.jantaAtiva ? (
-                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dinner-border bg-dinner-bg px-2.5 py-1.5">
+                      <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-dinner-border bg-dinner-bg px-2.5 py-1.5">
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-dinner-ink">
                           <Moon className="h-3.5 w-3.5" />
                           Janta
@@ -464,6 +509,7 @@ export function HorariosManager({
                         Adicionar janta (opcional)
                       </button>
                     )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -471,12 +517,29 @@ export function HorariosManager({
           })}
         </div>
 
-        <div className="flex justify-end pt-2">
+        <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+          {isBarbearia ? (
+            <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer">
+              <input
+                type="checkbox"
+                checked={syncAlmocoEquipe}
+                onChange={(e) => setSyncAlmocoEquipe(e.target.checked)}
+                className="h-4 w-4 rounded accent-accent"
+              />
+              <span>
+                Aplicar este almoço também a todos os barbeiros agora (opcional)
+              </span>
+            </label>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              O barbeiro também pode ajustar o próprio almoço em <strong className="text-ink">Minha conta</strong>.
+            </p>
+          )}
           <button
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Salvar horários

@@ -18,6 +18,7 @@ export default async function ContaPage() {
       whatsappInicial={
         ctx.perfil.telefone_whatsapp ?? ctx.barbeiro?.telefone_whatsapp ?? null
       }
+      temBarbeiro={Boolean(ctx.barbeiro)}
     />
   );
 }

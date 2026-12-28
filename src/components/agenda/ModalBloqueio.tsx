@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { Loader2, Utensils, X } from "lucide-react";
+import { hhmmToMinutes, minutesToHHMM } from "@/lib/slots";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
@@ -16,6 +17,9 @@ export function ModalBloqueio({
   barbeiros,
   defaultData,
   defaultBarbeiroId,
+  defaultMotivo = "",
+  defaultHoraInicio = "09:00",
+  defaultHoraFim = "12:00",
 }: {
   open: boolean;
   onClose: () => void;
@@ -24,14 +28,25 @@ export function ModalBloqueio({
   barbeiros: Barbeiro[];
   defaultData: string;
   defaultBarbeiroId: string | null;
+  defaultMotivo?: string;
+  defaultHoraInicio?: string;
+  defaultHoraFim?: string;
 }) {
   const [escopo, setEscopo] = useState<string>(
     isDono ? (defaultBarbeiroId ?? "loja") : (barbeiros[0]?.id ?? "")
   );
   const [data, setData] = useState(defaultData);
-  const [horaInicio, setHoraInicio] = useState("09:00");
-  const [horaFim, setHoraFim] = useState("12:00");
-  const [motivo, setMotivo] = useState("");
+  const [horaInicio, setHoraInicio] = useState(defaultHoraInicio);
+  const [horaFim, setHoraFim] = useState(defaultHoraFim);
+  const [motivo, setMotivo] = useState(defaultMotivo);
+
+  function aplicarAtalho(label: string, duracaoMin: number) {
+    setMotivo(label);
+    const ini = hhmmToMinutes(horaInicio);
+    if (ini !== null) {
+      setHoraFim(minutesToHHMM(Math.min(ini + duracaoMin, 23 * 60 + 45)));
+    }
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,6 +119,32 @@ export function ModalBloqueio({
               {error}
             </div>
           )}
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => aplicarAtalho("Almoço", 30)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
+            >
+              <Utensils className="h-3 w-3" />
+              Almoço 30m
+            </button>
+            <button
+              type="button"
+              onClick={() => aplicarAtalho("Almoço", 60)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
+            >
+              <Utensils className="h-3 w-3" />
+              Almoço 1h
+            </button>
+            <button
+              type="button"
+              onClick={() => aplicarAtalho("Compromisso", 60)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
+            >
+              Compromisso 1h
+            </button>
+          </div>
 
           {isDono && (
             <div className="space-y-1.5">

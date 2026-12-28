@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Search, UserCheck, X } from "lucide-react";
+import { AlertTriangle, Loader2, Search, UserCheck, X } from "lucide-react";
 import { formatBRL } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { ORIGENS_SELECIONAVEIS } from "@/lib/constants";
+import { getDayOfWeekFromDateStr, hhmmToMinutes } from "@/lib/slots";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import type { Barbeiro, OrigemCliente, Servico } from "@/types/database";
+import type {
+  Barbeiro,
+  HorarioBarbearia,
+  HorarioBarbeiro,
+  OrigemCliente,
+  Servico,
+} from "@/types/database";
 
 interface ClienteResumo {
   id: string;
@@ -28,6 +35,8 @@ export function ModalEncaixe({
   defaultBarbeiroId,
   defaultData,
   defaultHora,
+  horariosLoja = [],
+  horariosBarbeiros = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -38,6 +47,8 @@ export function ModalEncaixe({
   defaultBarbeiroId: string;
   defaultData: string;
   defaultHora: string;
+  horariosLoja?: HorarioBarbearia[];
+  horariosBarbeiros?: HorarioBarbeiro[];
 }) {
   const [barbeiroId, setBarbeiroId] = useState(defaultBarbeiroId);
   const [servicoId, setServicoId] = useState(servicos[0]?.id ?? "");
@@ -312,6 +323,37 @@ export function ModalEncaixe({
               />
             </div>
           </div>
+
+          {(() => {
+            if (!data || !hora) return null;
+            const dow = getDayOfWeekFromDateStr(data);
+            const esc = horariosBarbeiros.find(
+              (h) => h.barbeiro_id === barbeiroId && h.dia_semana === dow
+            );
+            const loja = horariosLoja.find((h) => h.dia_semana === dow);
+            const almIni = esc ? esc.almoco_inicio : loja?.intervalo_inicio;
+            const almFim = esc ? esc.almoco_fim : loja?.intervalo_fim;
+            const as = hhmmToMinutes(almIni);
+            const ae = hhmmToMinutes(almFim);
+            const hs = hhmmToMinutes(hora);
+            const dur = servicos.find((s) => s.id === servicoId)?.duracao_min ?? 30;
+            if (as === null || ae === null || hs === null) return null;
+            const he = hs + dur;
+            if (hs >= ae || he <= as) return null;
+            const barbNome =
+              barbeiros.find((b) => b.id === barbeiroId)?.apelido ||
+              barbeiros.find((b) => b.id === barbeiroId)?.nome ||
+              "profissional";
+            return (
+              <div className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg/75 px-3 py-2 text-xs text-warning-ink">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Atenção: este horário cai no intervalo de almoço de{" "}
+                  <strong>{barbNome}</strong> ({String(almIni).slice(0, 5)}–{String(almFim).slice(0, 5)}).
+                </span>
+              </div>
+            );
+          })()}
 
           {/* Origem */}
           <div className="space-y-2">

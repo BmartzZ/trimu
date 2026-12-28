@@ -227,10 +227,15 @@ export function computeWorkWindows(params: {
     if (e > s) breaks.push({ start: s, end: e, label });
   };
 
-  pushBreak(horarioLoja.intervalo_inicio, horarioLoja.intervalo_fim, "Almoço");
-  pushBreak(horarioLoja.janta_inicio, horarioLoja.janta_fim, "Janta");
-  pushBreak(horarioBarbeiro?.almoco_inicio, horarioBarbeiro?.almoco_fim, "Almoço");
-  pushBreak(horarioBarbeiro?.janta_inicio, horarioBarbeiro?.janta_fim, "Janta");
+  if (horarioBarbeiro) {
+    // Quando o barbeiro possui escala própria, prevalece o almoço/janta individual dele
+    // (permite mudar o horário ou desligar a pausa mesmo se a loja tiver um padrão diferente).
+    pushBreak(horarioBarbeiro.almoco_inicio, horarioBarbeiro.almoco_fim, "Almoço");
+    pushBreak(horarioBarbeiro.janta_inicio, horarioBarbeiro.janta_fim, "Janta");
+  } else {
+    pushBreak(horarioLoja.intervalo_inicio, horarioLoja.intervalo_fim, "Almoço");
+    pushBreak(horarioLoja.janta_inicio, horarioLoja.janta_fim, "Janta");
+  }
 
   const blocksMs: TimeIntervalMs[] = bloqueios.map((b) => ({
     start: new Date(b.inicio).getTime(),

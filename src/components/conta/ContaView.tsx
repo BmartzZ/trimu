@@ -19,6 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getInitials } from "@/lib/dates";
 import { formatPhoneBR } from "@/lib/phone";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { MeuAlmocoCard } from "@/components/conta/MeuAlmocoCard";
 import type { PapelUsuario } from "@/types/database";
 
 interface ContaViewProps {
@@ -28,6 +29,7 @@ interface ContaViewProps {
   nomeBarbearia: string;
   avatarUrlInicial: string | null;
   whatsappInicial: string | null;
+  temBarbeiro?: boolean;
 }
 
 export function ContaView({
@@ -37,6 +39,7 @@ export function ContaView({
   nomeBarbearia,
   avatarUrlInicial,
   whatsappInicial,
+  temBarbeiro = false,
 }: ContaViewProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -427,7 +430,10 @@ export function ContaView({
         </form>
       </section>
 
-      {/* Card 2: Aparência */}
+      {/* Card 2 (Barbeiro): Meu horário de almoço */}
+      {temBarbeiro && <MeuAlmocoCard />}
+
+      {/* Card 3: Aparência */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent-ink">

@@ -11,6 +11,7 @@ const putSchema = z.discriminatedUnion("escopo", [
   z.object({
     escopo: z.literal("barbearia"),
     dias: z.array(horarioBarbeariaItemSchema).length(7),
+    sync_almoco_equipe: z.boolean().optional(),
   }),
   z.object({
     escopo: z.literal("barbeiro"),
@@ -65,6 +66,44 @@ export async function PUT(request: Request) {
         ? "Execute a migration 0003_horarios_janta.sql no SQL Editor do Supabase para salvar o horário de janta."
         : error.message;
       return NextResponse.json({ error: msg }, { status: 500 });
+    }
+
+    // Opcional: aplica o almoço da loja aos barbeiros já cadastrados da MESMA barbearia
+    if (parsed.data.sync_almoco_equipe) {
+      const { data: hbRows } = await supabase
+        .from("horarios_barbeiro")
+        .select("id, dia_semana, trabalha, hora_inicio, hora_fim")
+        .eq("barbearia_id", ctx.barbearia.id);
+
+      const lojaByDay = new Map(rows.map((r) => [r.dia_semana, r]));
+      const updates = (hbRows ?? []).map((hb) => {
+        const lojaDia = lojaByDay.get(hb.dia_semana);
+        let almIni: string | null = null;
+        let almFim: string | null = null;
+        if (
+          hb.trabalha &&
+          lojaDia?.aberto &&
+          lojaDia.intervalo_inicio &&
+          lojaDia.intervalo_fim &&
+          hb.hora_inicio &&
+          hb.hora_fim
+        ) {
+          const bStart = String(hb.hora_inicio).slice(0, 5);
+          const bEnd = String(hb.hora_fim).slice(0, 5);
+          const lStart = String(lojaDia.intervalo_inicio).slice(0, 5);
+          const lEnd = String(lojaDia.intervalo_fim).slice(0, 5);
+          if (lStart > bStart && lEnd < bEnd) {
+            almIni = lStart;
+            almFim = lEnd;
+          }
+        }
+        return supabase
+          .from("horarios_barbeiro")
+          .update({ almoco_inicio: almIni, almoco_fim: almFim })
+          .eq("id", hb.id)
+          .eq("barbearia_id", ctx.barbearia.id);
+      });
+      await Promise.all(updates);
     }
 
     return NextResponse.json({ ok: true });

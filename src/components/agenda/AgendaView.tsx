@@ -94,6 +94,11 @@ export function AgendaView({
   }>({ barbeiroId: "", data: initialDate, hora: "09:00" });
 
   const [bloqueioOpen, setBloqueioOpen] = useState(false);
+  const [bloqueioPreset, setBloqueioPreset] = useState({
+    motivo: "",
+    horaInicio: "09:00",
+    horaFim: "12:00",
+  });
   const [canceladosOpen, setCanceladosOpen] = useState(initialOpenCancelados);
   const [selectedAg, setSelectedAg] = useState<AgendamentoItem | null>(null);
   const [openedAgId, setOpenedAgId] = useState<string | null>(
@@ -289,12 +294,12 @@ export function AgendaView({
       return s !== null && e !== null && minuteOfDay < e && cellEnd > s;
     };
 
-    const isAlmoco =
-      matchesRange(loja.intervalo_inicio, loja.intervalo_fim) ||
-      matchesRange(esc?.almoco_inicio, esc?.almoco_fim);
-    const isJanta =
-      matchesRange(loja.janta_inicio, loja.janta_fim) ||
-      matchesRange(esc?.janta_inicio, esc?.janta_fim);
+    const isAlmoco = esc
+      ? matchesRange(esc.almoco_inicio, esc.almoco_fim)
+      : matchesRange(loja.intervalo_inicio, loja.intervalo_fim);
+    const isJanta = esc
+      ? matchesRange(esc.janta_inicio, esc.janta_fim)
+      : matchesRange(loja.janta_inicio, loja.janta_fim);
 
     // Bloqueios manuais
     const bloqueio = payload.bloqueios.find((bl) => {
@@ -510,7 +515,38 @@ export function AgendaView({
           </button>
           <button
             type="button"
-            onClick={() => setBloqueioOpen(true)}
+            onClick={() => {
+              const now = new Date();
+              const rawMin = now.getHours() * 60 + now.getMinutes();
+              const roundedStart = Math.min(Math.ceil(rawMin / 15) * 15, 22 * 60);
+              const startStr =
+                roundedStart >= 6 * 60 ? minutesToHHMM(roundedStart) : "12:00";
+              const endStr =
+                roundedStart >= 6 * 60
+                  ? minutesToHHMM(Math.min(roundedStart + 60, 23 * 60 + 45))
+                  : "13:00";
+              setBloqueioPreset({
+                motivo: "Almoço",
+                horaInicio: startStr,
+                horaFim: endStr,
+              });
+              setBloqueioOpen(true);
+            }}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-lunch-border bg-lunch-bg px-3 text-xs font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
+          >
+            <Utensils className="h-3.5 w-3.5" />
+            Almoço hoje
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBloqueioPreset({
+                motivo: "",
+                horaInicio: "09:00",
+                horaFim: "12:00",
+              });
+              setBloqueioOpen(true);
+            }}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-surface-muted cursor-pointer"
           >
             <Ban className="h-3.5 w-3.5 text-ink-muted" />
@@ -969,12 +1005,14 @@ export function AgendaView({
           defaultBarbeiroId={encaixeDefaults.barbeiroId}
           defaultData={encaixeDefaults.data}
           defaultHora={encaixeDefaults.hora}
+          horariosLoja={payload?.horariosLoja ?? []}
+          horariosBarbeiros={payload?.horariosBarbeiros ?? []}
         />
       )}
 
       {bloqueioOpen && (
         <ModalBloqueio
-          key={`${dataRef}-${barbeiroFiltro}`}
+          key={`${dataRef}-${barbeiroFiltro}-${bloqueioPreset.motivo}-${bloqueioPreset.horaInicio}`}
           open={bloqueioOpen}
           onClose={() => setBloqueioOpen(false)}
           onSaved={fetchAgenda}
@@ -984,6 +1022,9 @@ export function AgendaView({
           defaultBarbeiroId={
             isDono && barbeiroFiltro !== "todos" ? barbeiroFiltro : null
           }
+          defaultMotivo={bloqueioPreset.motivo}
+          defaultHoraInicio={bloqueioPreset.horaInicio}
+          defaultHoraFim={bloqueioPreset.horaFim}
         />
       )}
 
