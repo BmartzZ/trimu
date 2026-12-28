@@ -29,7 +29,10 @@ import {
 } from "@/lib/notifications";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
-import { NotificationBell } from "@/components/notifications/NotificationBell";
+import {
+  NotificationBell,
+  NotificationPanel,
+} from "@/components/notifications/NotificationBell";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
   AreaNotificacao,
@@ -370,19 +373,12 @@ export function AppShell({
         {/* Botão de notificações no topo da sidebar */}
         <div className="px-3 pt-3">
           <NotificationBell
-            open={notifOpen}
-            onToggle={() => {
+            unreadTotal={notifCounts.total}
+            onClick={() => {
               const next = !notifOpen;
               setNotifOpen(next);
               if (next) void fetchNotificacoes(true);
             }}
-            onClose={() => setNotifOpen(false)}
-            notificacoes={notificacoes}
-            unreadTotal={notifCounts.total}
-            loading={notifLoading}
-            migrationPendente={notifMigrationPending}
-            onMarkRead={handleMarkRead}
-            onMarkAllRead={handleMarkAllRead}
           />
         </div>
 
@@ -545,19 +541,12 @@ export function AppShell({
         <div className="flex shrink-0 items-center gap-1.5">
           <NotificationBell
             compact
-            open={notifOpen}
-            onToggle={() => {
+            unreadTotal={notifCounts.total}
+            onClick={() => {
               const next = !notifOpen;
               setNotifOpen(next);
               if (next) void fetchNotificacoes(true);
             }}
-            onClose={() => setNotifOpen(false)}
-            notificacoes={notificacoes}
-            unreadTotal={notifCounts.total}
-            loading={notifLoading}
-            migrationPendente={notifMigrationPending}
-            onMarkRead={handleMarkRead}
-            onMarkAllRead={handleMarkAllRead}
           />
           <ThemeToggle compact />
           <button
@@ -768,6 +757,18 @@ export function AppShell({
           </div>
         </div>
       )}
+
+      {/* Central de Notificações (único portal no document.body) */}
+      <NotificationPanel
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notificacoes={notificacoes}
+        unreadTotal={notifCounts.total}
+        loading={notifLoading}
+        migrationPendente={notifMigrationPending}
+        onMarkRead={handleMarkRead}
+        onMarkAllRead={handleMarkAllRead}
+      />
     </div>
   );
 }
