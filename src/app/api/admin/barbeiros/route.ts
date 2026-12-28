@@ -133,6 +133,29 @@ export async function POST(request: Request) {
 
     if (horError) throw new Error(horError.message);
 
+    // Garante que barbeiros novos nunca nasçam com almoço 12:00-13:00 fixo
+    // (mesmo antes de rodar a migration 0012): espelha exatamente o almoço da loja (NULL por padrão).
+    const { data: lojaHor } = await admin
+      .from("horarios_barbearia")
+      .select("dia_semana, aberto, intervalo_inicio, intervalo_fim")
+      .eq("barbearia_id", ctx.barbearia.id);
+
+    if (lojaHor && lojaHor.length > 0) {
+      await Promise.all(
+        lojaHor.map((l) =>
+          admin
+            .from("horarios_barbeiro")
+            .update({
+              almoco_inicio: l.aberto ? (l.intervalo_inicio ?? null) : null,
+              almoco_fim: l.aberto ? (l.intervalo_fim ?? null) : null,
+            })
+            .eq("barbeiro_id", barbeiro.id)
+            .eq("dia_semana", l.dia_semana)
+            .eq("barbearia_id", ctx.barbearia.id)
+        )
+      );
+    }
+
     return NextResponse.json(
       { barbeiro: { ...barbeiro, email_login: data.email.toLowerCase() } },
       { status: 201 }
