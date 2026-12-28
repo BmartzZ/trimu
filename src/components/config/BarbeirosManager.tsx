@@ -116,6 +116,7 @@ export function BarbeirosManager({
             nome,
             apelido: apelido || null,
             telefone_whatsapp: telefone || null,
+            email: email.trim().toLowerCase() || undefined,
             cor_agenda: cor,
             comissao_servico_pct: Number(comissaoServico),
             comissao_extra_pct: comissaoExtra === "" ? null : Number(comissaoExtra),
@@ -132,7 +133,12 @@ export function BarbeirosManager({
         setBarbeiros((prev) =>
           prev.map((item) =>
             item.id === editing.id
-              ? { ...(payload.barbeiro as Barbeiro), email_login: editing.email_login }
+              ? {
+                  ...(payload.barbeiro as Barbeiro),
+                  email_login:
+                    (payload.email_login as string | undefined) ??
+                    (email.trim().toLowerCase() || editing.email_login),
+                }
               : item
           )
         );
@@ -402,13 +408,12 @@ export function BarbeirosManager({
                 <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-ink">E-mail de login</label>
                   <input
-                    required={!editing}
-                    disabled={Boolean(editing)}
+                    required
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="barbeiro@barbearia.com"
-                    className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm disabled:bg-surface-muted disabled:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                    className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                   />
                 </div>
                 <div className="space-y-1.5">

@@ -238,6 +238,7 @@ export const atualizarBarbeiroSchema = z.object({
     .transform((v) => (v === "" || v === undefined ? null : v)),
   aceita_agendamento_online: z.boolean(),
   ativo: z.boolean(),
+  email: z.string().trim().toLowerCase().email("Informe um e-mail válido.").optional(),
   nova_senha: z
     .string()
     .optional()

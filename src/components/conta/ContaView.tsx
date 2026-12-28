@@ -57,6 +57,15 @@ export function ContaView({
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
+  // E-mail da conta
+  const [currentEmail, setCurrentEmail] = useState(email);
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [showEmailPwd, setShowEmailPwd] = useState(false);
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailSaved, setEmailSaved] = useState(false);
+
   // Alterar senha
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -191,6 +200,53 @@ export function ContaView({
       setPerfilError("Falha de conexão ao salvar. Tente novamente.");
     } finally {
       setSavingPerfil(false);
+    }
+  }
+
+  async function handleChangeEmail(e: React.FormEvent) {
+    e.preventDefault();
+    setEmailError(null);
+    setEmailSaved(false);
+
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) {
+      setEmailError("Informe um novo e-mail válido.");
+      return;
+    }
+    if (trimmed === currentEmail.trim().toLowerCase()) {
+      setEmailError("O novo e-mail precisa ser diferente do e-mail atual.");
+      return;
+    }
+    if (!emailPassword) {
+      setEmailError("Informe sua senha atual para confirmar a troca.");
+      return;
+    }
+
+    setSavingEmail(true);
+    try {
+      const res = await fetch("/api/conta/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          novoEmail: trimmed,
+          senhaAtual: emailPassword,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setEmailError(json.error ?? "Não foi possível alterar o e-mail.");
+        return;
+      }
+
+      setCurrentEmail(json.email ?? trimmed);
+      setNewEmail("");
+      setEmailPassword("");
+      setEmailSaved(true);
+      router.refresh();
+    } catch {
+      setEmailError("Falha de conexão ao alterar o e-mail.");
+    } finally {
+      setSavingEmail(false);
     }
   }
 
@@ -407,12 +463,12 @@ export function ContaView({
                   type="email"
                   readOnly
                   disabled
-                  value={email}
+                  value={currentEmail}
                   className="h-11 w-full rounded-xl border border-border-subtle bg-surface-muted/70 pl-10 pr-3.5 text-sm text-ink-muted cursor-not-allowed"
                 />
               </div>
               <p className="text-[11px] text-ink-muted">
-                Usado para fazer login no Trimu.
+                Usado para login. Para trocar, use <strong className="text-ink">Alterar e-mail</strong> abaixo.
               </p>
             </div>
           </div>
@@ -447,6 +503,106 @@ export function ContaView({
           </div>
         </div>
         <ThemeToggle />
+      </section>
+
+      {/* Card: Alterar e-mail de login */}
+      <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border-strong bg-surface-muted text-ink">
+            <Mail className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold text-ink">Alterar e-mail de login</h2>
+            <p className="text-xs text-ink-muted">
+              Por segurança, confirme sua senha atual para trocar o e-mail de acesso.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleChangeEmail} className="space-y-4">
+          {emailError && (
+            <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink">
+              {emailError}
+            </div>
+          )}
+          {emailSaved && (
+            <div className="flex items-center gap-2 rounded-xl border border-success-border bg-success-bg px-3.5 py-2.5 text-xs font-medium text-success-ink">
+              <Check className="h-4 w-4 shrink-0" />
+              E-mail atualizado! Use <strong>{currentEmail}</strong> no próximo login.
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="novo-email"
+                className="block text-sm font-medium text-ink"
+              >
+                Novo e-mail
+              </label>
+              <input
+                id="novo-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={newEmail}
+                onChange={(e) => {
+                  setNewEmail(e.target.value);
+                  setEmailSaved(false);
+                }}
+                placeholder="novo@email.com"
+                className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="senha-confirmar-email"
+                className="block text-sm font-medium text-ink"
+              >
+                Senha atual
+              </label>
+              <div className="relative">
+                <input
+                  id="senha-confirmar-email"
+                  type={showEmailPwd ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={emailPassword}
+                  onChange={(e) => {
+                    setEmailPassword(e.target.value);
+                    setEmailSaved(false);
+                  }}
+                  placeholder="Digite sua senha atual"
+                  className="h-11 w-full rounded-xl border border-border-subtle bg-input pl-3.5 pr-10 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowEmailPwd((v) => !v)}
+                  aria-label={showEmailPwd ? "Ocultar senha" : "Mostrar senha"}
+                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                >
+                  {showEmailPwd ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={savingEmail || !newEmail || !emailPassword}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-solid px-5 text-xs font-bold text-on-solid transition hover:bg-solid-hover disabled:opacity-50 cursor-pointer"
+            >
+              {savingEmail && <Loader2 className="h-4 w-4 animate-spin" />}
+              {savingEmail ? "Atualizando..." : "Atualizar e-mail"}
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* Card 3: Alterar senha */}

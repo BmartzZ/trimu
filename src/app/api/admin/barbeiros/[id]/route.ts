@@ -72,11 +72,48 @@ export async function PATCH(
     return NextResponse.json({ error: updError.message }, { status: 500 });
   }
 
-  // Sincroniza status ativo e nome no perfil vinculado (e nunca desativa o próprio dono acidentalmente)
+  // Sincroniza status ativo, nome, e-mail e senha no perfil vinculado (e nunca desativa o próprio dono acidentalmente)
+  let emailAtualizado: string | undefined;
   if (atual.perfil_id && atual.perfil_id !== ctx.userId) {
+    if (data.email) {
+      const { data: userData } = await admin.auth.admin.getUserById(
+        atual.perfil_id
+      );
+      const oldEmail = userData?.user?.email?.trim().toLowerCase();
+      if (data.email !== oldEmail) {
+        const { error: emailErr } = await admin.auth.admin.updateUserById(
+          atual.perfil_id,
+          { email: data.email, email_confirm: true }
+        );
+        if (emailErr) {
+          const msg = emailErr.message.toLowerCase();
+          if (
+            msg.includes("already") ||
+            msg.includes("exists") ||
+            msg.includes("registered") ||
+            msg.includes("duplicate")
+          ) {
+            return NextResponse.json(
+              { error: "Este e-mail já está em uso por outra conta." },
+              { status: 409 }
+            );
+          }
+          return NextResponse.json(
+            { error: `Dados salvos, mas falhou ao trocar e-mail: ${emailErr.message}` },
+            { status: 500 }
+          );
+        }
+        emailAtualizado = data.email;
+      }
+    }
+
     await admin
       .from("perfis")
-      .update({ nome: data.nome, ativo: data.ativo })
+      .update({
+        nome: data.nome,
+        ativo: data.ativo,
+        ...(emailAtualizado ? { email: emailAtualizado } : {}),
+      })
       .eq("id", atual.perfil_id)
       .eq("barbearia_id", ctx.barbearia.id);
 
@@ -94,5 +131,8 @@ export async function PATCH(
     }
   }
 
-  return NextResponse.json({ barbeiro: updated });
+  return NextResponse.json({
+    barbeiro: updated,
+    ...(emailAtualizado ? { email_login: emailAtualizado } : {}),
+  });
 }
