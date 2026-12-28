@@ -226,7 +226,7 @@ export function PublicBookingFlow({
     <div className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
       {/* Cabeçalho da barbearia */}
-      <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface/85 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface md:bg-surface/85 md:backdrop-blur-md">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <TrimuLogo size={40} logoUrl={barbearia.logo_url} />

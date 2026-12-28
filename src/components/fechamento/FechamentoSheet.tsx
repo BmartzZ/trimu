@@ -35,6 +35,7 @@ import {
   STATUS_META,
 } from "@/lib/constants";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { notifyNotificationsChanged } from "@/lib/notifications";
 import type {
   AgendamentoEvento,
   AgendamentoExtra,
@@ -130,6 +131,7 @@ export function FechamentoSheet({
 
   function reloadDetail() {
     setRefreshTick((t) => t + 1);
+    notifyNotificationsChanged();
     onChanged();
   }
 
@@ -279,7 +281,7 @@ export function FechamentoSheet({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}

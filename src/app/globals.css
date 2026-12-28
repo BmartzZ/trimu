@@ -59,6 +59,9 @@
   --trimu-info-border: rgba(96, 165, 250, 0.28);
   --trimu-info-ink: #a8caf2;
 
+  /* Alerta de notificações (alto contraste no escuro) */
+  --trimu-notif-ink: #ff8e92;
+
   /* Bevel superior sutil + profundidade realista */
   --trimu-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.045),
@@ -131,6 +134,9 @@
   --trimu-info-border: #b9cde8;
   --trimu-info-ink: #1d4675;
 
+  /* Alerta de notificações (alto contraste no claro) */
+  --trimu-notif-ink: #b9232c;
+
   --trimu-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 1px 2px rgba(15, 27, 48, 0.045),
@@ -196,6 +202,8 @@
   --color-info-border: var(--trimu-info-border);
   --color-info-ink: var(--trimu-info-ink);
 
+  --color-notif-ink: var(--trimu-notif-ink);
+
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
 }
 
@@ -206,7 +214,26 @@ body {
   background-attachment: fixed;
   color: var(--trimu-ink);
   overflow-x: clip;
-  transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* Performance mobile: evita repaint contínuo de fundo fixo e sombras pesadas */
+@media (max-width: 767px) {
+  html,
+  body {
+    background-attachment: scroll;
+    background-image: none;
+  }
+
+  :root,
+  [data-theme="dark"] {
+    --trimu-shadow: 0 1px 2px rgba(2, 6, 16, 0.45);
+    --trimu-shadow-pop: 0 8px 24px -6px rgba(2, 6, 16, 0.65);
+  }
+
+  [data-theme="light"] {
+    --trimu-shadow: 0 1px 2px rgba(15, 27, 48, 0.06);
+    --trimu-shadow-pop: 0 8px 22px -6px rgba(15, 27, 48, 0.16);
+  }
 }
 
 ::selection {
@@ -313,8 +340,10 @@ body {
 
 @layer base {
   button:not(:disabled),
-  a {
+  a,
+  [role="button"] {
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
 
   button:focus-visible,
@@ -342,4 +371,12 @@ body {
 
 .shadow-pop {
   box-shadow: var(--trimu-shadow-pop);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-trimu-fade,
+  .animate-trimu-pop,
+  .animate-trimu-sheet {
+    animation: none !important;
+  }
 }

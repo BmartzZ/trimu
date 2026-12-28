@@ -17,6 +17,7 @@ No **SQL Editor** do seu projeto Supabase, confirme que as migrations em `supaba
 7. `0007_logo_barbearia.sql`
 8. `0008_fechamento_semanal.sql`
 9. `0009_custos_fixos.sql` ← *ativa o cadastro de custos fixos e o Lucro líquido real.*
+10. `0010_notificacoes_e_ciclo.sql` ← *ativa notificações (agendamentos, cancelamentos, lembrete de comissão) e ciclo semanal/mensal.*
 
 > Para o **piloto/apresentação**, você pode reutilizar seu projeto Supabase Dev atual (já com os dados fictícios da `barbearia-piloto`). Quando for vender para barbearias reais, crie um projeto **Supabase Prod** separado rodando `0001`–`0009` **sem** rodar `seed:dev`.
 

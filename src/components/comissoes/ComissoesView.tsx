@@ -22,9 +22,11 @@ import {
   getMondayOfWeekStr,
 } from "@/lib/slots";
 import { getOrigemLabel, getPagamentoLabel } from "@/lib/constants";
+import { notifyNotificationsChanged } from "@/lib/notifications";
 import { DatePicker } from "@/components/ui/DatePicker";
 import type {
   AgendamentoExtra,
+  CicloPagamento,
   FormaPagamento,
   OrigemCliente,
 } from "@/types/database";
@@ -127,16 +129,26 @@ export function ComissoesView({
   isDono,
   todayStr,
   timeZone,
+  cicloPagamento = "semanal",
 }: {
   isDono: boolean;
   todayStr: string;
   timeZone: string;
+  cicloPagamento?: CicloPagamento;
 }) {
   const thisMonday = getMondayOfWeekStr(todayStr, timeZone);
   const thisSunday = addDaysToDateStr(thisMonday, 6, timeZone);
+  const [yr, mo] = todayStr.split("-").map(Number);
+  const lastDayOfMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  const thisMonthStart = `${yr}-${String(mo).padStart(2, "0")}-01`;
+  const thisMonthEnd = `${yr}-${String(mo).padStart(2, "0")}-${String(lastDayOfMonth).padStart(2, "0")}`;
 
-  const [inicio, setInicio] = useState(thisMonday);
-  const [fim, setFim] = useState(thisSunday);
+  const [inicio, setInicio] = useState(
+    cicloPagamento === "mensal" ? thisMonthStart : thisMonday
+  );
+  const [fim, setFim] = useState(
+    cicloPagamento === "mensal" ? thisMonthEnd : thisSunday
+  );
   const [payload, setPayload] = useState<ComissoesPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -204,6 +216,7 @@ export function ComissoesView({
         setError(json.error ?? "Erro ao fechar semana.");
         return;
       }
+      notifyNotificationsChanged();
       reload();
     } finally {
       setBusyId(null);
@@ -222,6 +235,7 @@ export function ComissoesView({
         setError(json.error ?? "Erro ao marcar como pago.");
         return;
       }
+      notifyNotificationsChanged();
       reload();
     } finally {
       setBusyId(null);
@@ -258,9 +272,16 @@ export function ComissoesView({
       {/* Cabeçalho */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">
-            {isDono ? "Fechamento de Comissões" : "Minhas Comissões"}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
+              {isDono ? "Fechamento de Comissões" : "Minhas Comissões"}
+            </h1>
+            <span className="rounded-full border border-accent/35 bg-accent-soft px-2.5 py-0.5 text-[10px] font-semibold text-accent-ink">
+              {cicloPagamento === "mensal"
+                ? "Ciclo mensal · fecha fim do mês"
+                : "Ciclo semanal · fecha domingo"}
+            </span>
+          </div>
           <p className="mt-0.5 text-sm text-ink-muted">
             {formatDateShortPt(inicio, timeZone)} até{" "}
             {formatDateShortPt(fim, timeZone)}

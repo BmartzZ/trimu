@@ -10,7 +10,7 @@ import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { CanalLogo } from "@/components/ui/CanalLogo";
 import { Select } from "@/components/ui/Select";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
-import type { Barbearia } from "@/types/database";
+import type { Barbearia, CicloPagamento } from "@/types/database";
 
 export function BarbeariaForm({
   barbearia,
@@ -34,6 +34,9 @@ export function BarbeariaForm({
     String(barbearia.antecedencia_maxima_dias)
   );
   const [diasSumido, setDiasSumido] = useState(String(barbearia.dias_cliente_sumido));
+  const [cicloPagamento, setCicloPagamento] = useState<CicloPagamento>(
+    barbearia.ciclo_pagamento === "mensal" ? "mensal" : "semanal"
+  );
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +154,7 @@ export function BarbeariaForm({
           antecedencia_minima_min: Number(antecedenciaMin),
           antecedencia_maxima_dias: Number(antecedenciaMax),
           dias_cliente_sumido: Number(diasSumido),
+          ciclo_pagamento: cicloPagamento,
         }),
       });
 
@@ -567,6 +571,65 @@ export function BarbeariaForm({
                 </strong>
                 , ele aparece na lista de resgate do <strong>Painel de Controle</strong>.
               </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-border-subtle bg-canvas/70 p-4">
+            <div>
+              <p className="text-sm font-medium text-ink">
+                Ciclo de fechamento de pagamentos (comissões)
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                O Trimu avisa automaticamente no sino e no menu lateral{" "}
+                <strong>1 dia antes</strong> do fechamento para lembrar de conferir e pagar a equipe.
+              </p>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setCicloPagamento("semanal")}
+                className={`rounded-xl border p-3.5 text-left transition active:scale-[0.99] cursor-pointer ${
+                  cicloPagamento === "semanal"
+                    ? "border-accent bg-accent-soft/75"
+                    : "border-border-subtle bg-surface hover:border-border-strong"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-ink">Por semana</span>
+                  {cicloPagamento === "semanal" && (
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-on-accent">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Fecha todo domingo · lembrete automático no{" "}
+                  <strong className="text-ink">sábado</strong>.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCicloPagamento("mensal")}
+                className={`rounded-xl border p-3.5 text-left transition active:scale-[0.99] cursor-pointer ${
+                  cicloPagamento === "mensal"
+                    ? "border-accent bg-accent-soft/75"
+                    : "border-border-subtle bg-surface hover:border-border-strong"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-ink">Por mês</span>
+                  {cicloPagamento === "mensal" && (
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-on-accent">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Fecha no último dia do mês · lembrete automático na{" "}
+                  <strong className="text-ink">véspera</strong>.
+                </p>
+              </button>
             </div>
           </div>
         </div>

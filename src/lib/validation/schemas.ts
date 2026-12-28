@@ -61,6 +61,7 @@ export const barbeariaConfigSchema = z.object({
   antecedencia_minima_min: z.coerce.number().int().min(0).max(1440),
   antecedencia_maxima_dias: z.coerce.number().int().min(1).max(180),
   dias_cliente_sumido: z.coerce.number().int().min(7).max(365),
+  ciclo_pagamento: z.enum(["semanal", "mensal"]).optional(),
 });
 
 export const servicoSchema = z.object({

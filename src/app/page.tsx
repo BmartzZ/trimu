@@ -19,7 +19,7 @@ export default async function HomePage() {
   return (
     <main className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
-      <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface/80 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface md:bg-surface/80 md:backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
           <Link href="/" className="flex items-center gap-2.5">
             <TrimuLogo size={36} />

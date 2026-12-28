@@ -29,6 +29,7 @@ import {
 } from "@/lib/slots";
 import { getInitials } from "@/lib/dates";
 import { STATUS_META } from "@/lib/constants";
+import { notifyNotificationsChanged } from "@/lib/notifications";
 import { ModalEncaixe } from "@/components/agenda/ModalEncaixe";
 import { ModalBloqueio } from "@/components/agenda/ModalBloqueio";
 import { ModalCancelados } from "@/components/agenda/ModalCancelados";
@@ -63,11 +64,13 @@ export function AgendaView({
   isDono,
   slugBarbearia,
   initialDate,
+  initialOpenCancelados = false,
   timeZone,
 }: {
   isDono: boolean;
   slugBarbearia: string;
   initialDate: string;
+  initialOpenCancelados?: boolean;
   timeZone: string;
 }) {
   const [modo, setModo] = useState<"dia" | "semana" | "mes">("dia");
@@ -88,12 +91,13 @@ export function AgendaView({
   }>({ barbeiroId: "", data: initialDate, hora: "09:00" });
 
   const [bloqueioOpen, setBloqueioOpen] = useState(false);
-  const [canceladosOpen, setCanceladosOpen] = useState(false);
+  const [canceladosOpen, setCanceladosOpen] = useState(initialOpenCancelados);
   const [selectedAg, setSelectedAg] = useState<AgendamentoItem | null>(null);
 
   const [refreshTick, setRefreshTick] = useState(0);
   const fetchAgenda = useCallback(() => {
     setRefreshTick((t) => t + 1);
+    notifyNotificationsChanged();
   }, []);
 
   useEffect(() => {

@@ -1,5 +1,29 @@
 export type PapelUsuario = "dono" | "barbeiro";
 
+export type CicloPagamento = "semanal" | "mensal";
+
+export type TipoNotificacao =
+  | "novo_agendamento"
+  | "cancelamento"
+  | "lembrete_comissao";
+
+export type AreaNotificacao = "agenda" | "comissoes";
+
+export interface NotificacaoItem {
+  id: string;
+  barbearia_id: string;
+  perfil_id: string;
+  tipo: TipoNotificacao;
+  area: AreaNotificacao;
+  titulo: string;
+  mensagem: string;
+  href: string;
+  agendamento_id: string | null;
+  lida: boolean;
+  lida_em: string | null;
+  created_at: string;
+}
+
 export type CategoriaCustoFixo =
   | "aluguel"
   | "contas"
@@ -53,6 +77,7 @@ export interface Barbearia {
   antecedencia_minima_min: number;
   antecedencia_maxima_dias: number;
   dias_cliente_sumido: number;
+  ciclo_pagamento?: CicloPagamento;
   ativo: boolean;
   created_at: string;
   updated_at: string;

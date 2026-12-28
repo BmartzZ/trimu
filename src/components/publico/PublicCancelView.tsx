@@ -58,7 +58,7 @@ export function PublicCancelView(props: CancelViewProps) {
   return (
     <div className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
-      <header className="border-b border-border-subtle/80 bg-surface/85 backdrop-blur-md">
+      <header className="border-b border-border-subtle/80 bg-surface md:bg-surface/85 md:backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-4">
           <TrimuLogo
             size={36}

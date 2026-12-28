@@ -242,7 +242,7 @@ function RevenueTooltip({
   const fat = payload.find((p) => p.dataKey === "faturamento")?.value ?? 0;
 
   return (
-    <div className="rounded-xl border border-border-strong bg-surface-elevated/95 px-3.5 py-2.5 text-xs backdrop-blur-md shadow-pop space-y-1.5">
+    <div className="rounded-xl border border-border-strong bg-surface-elevated px-3.5 py-2.5 text-xs shadow-pop space-y-1.5">
       <p className="font-bold text-ink border-b border-border-subtle pb-1">
         {row?.dataCompleta}
       </p>
@@ -281,7 +281,7 @@ function MonthlyRevenueTooltip({
       : 0;
 
   return (
-    <div className="rounded-xl border border-accent/40 bg-surface-elevated/95 px-3.5 py-2.5 text-xs backdrop-blur-md shadow-pop space-y-1.5">
+    <div className="rounded-xl border border-accent/40 bg-surface-elevated px-3.5 py-2.5 text-xs shadow-pop space-y-1.5">
       <p className="font-bold text-ink border-b border-border-subtle pb-1">
         {row?.dataCompleta}
       </p>
@@ -320,7 +320,7 @@ function DonutTooltip({
   if (!active || !payload || payload.length === 0) return null;
   const item = payload[0];
   return (
-    <div className="rounded-xl border border-border-strong bg-surface-elevated/95 px-3 py-2 text-xs backdrop-blur-md shadow-pop">
+    <div className="rounded-xl border border-border-strong bg-surface-elevated px-3 py-2 text-xs shadow-pop">
       <p className="font-bold text-ink">{item.payload?.label}</p>
       <p className="tabular-nums text-accent-ink font-semibold mt-0.5">
         {formatBRL(Math.round((item.value ?? 0) * 100))}
@@ -1240,6 +1240,7 @@ export function PainelView({
                       radius={[8, 8, 3, 3]}
                       maxBarSize={42}
                       minPointSize={4}
+                      animationDuration={280}
                     >
                       {serieChart.map((entry) => {
                         const isBest =
@@ -1299,6 +1300,7 @@ export function PainelView({
                       stroke="#d4af6a"
                       strokeWidth={2.5}
                       fill="url(#trimuFatGrad)"
+                      animationDuration={280}
                       activeDot={{
                         r: 5,
                         fill: "#d4af6a",
@@ -1387,6 +1389,7 @@ export function PainelView({
                         paddingAngle={origensComValor.length > 1 ? 3 : 0}
                         cornerRadius={5}
                         stroke="none"
+                        animationDuration={280}
                       >
                         {(origensComValor.length > 0
                           ? origensComValor

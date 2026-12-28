@@ -29,21 +29,43 @@ export async function PATCH(request: Request) {
   const d = parsed.data;
   const supabase = await createClient();
 
-  const { data: updated, error } = await supabase
+  const updatePayload: Record<string, unknown> = {
+    nome: d.nome,
+    slug: d.slug,
+    telefone_whatsapp: d.telefone_whatsapp ? normalizePhoneBR(d.telefone_whatsapp) : null,
+    endereco: d.endereco || null,
+    intervalo_grade_min: d.intervalo_grade_min,
+    antecedencia_minima_min: d.antecedencia_minima_min,
+    antecedencia_maxima_dias: d.antecedencia_maxima_dias,
+    dias_cliente_sumido: d.dias_cliente_sumido,
+  };
+  if (d.ciclo_pagamento) {
+    updatePayload.ciclo_pagamento = d.ciclo_pagamento;
+  }
+
+  let { data: updated, error } = await supabase
     .from("barbearias")
-    .update({
-      nome: d.nome,
-      slug: d.slug,
-      telefone_whatsapp: d.telefone_whatsapp ? normalizePhoneBR(d.telefone_whatsapp) : null,
-      endereco: d.endereco || null,
-      intervalo_grade_min: d.intervalo_grade_min,
-      antecedencia_minima_min: d.antecedencia_minima_min,
-      antecedencia_maxima_dias: d.antecedencia_maxima_dias,
-      dias_cliente_sumido: d.dias_cliente_sumido,
-    })
+    .update(updatePayload)
     .eq("id", ctx.barbearia.id)
     .select("*")
     .single();
+
+  // Fallback gracioso caso a migration 0010 ainda não tenha sido executada
+  if (
+    error &&
+    d.ciclo_pagamento &&
+    (error.message ?? "").toLowerCase().includes("ciclo_pagamento")
+  ) {
+    delete updatePayload.ciclo_pagamento;
+    const retry = await supabase
+      .from("barbearias")
+      .update(updatePayload)
+      .eq("id", ctx.barbearia.id)
+      .select("*")
+      .single();
+    updated = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     const msg = error.code === "23505"

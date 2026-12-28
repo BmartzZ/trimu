@@ -9,12 +9,15 @@ export const metadata = {
 export default async function ComissoesPage() {
   const ctx = await requireSession();
   const todayStr = getTodayDateStr(ctx.barbearia.fuso_horario);
+  const cicloPagamento =
+    ctx.barbearia.ciclo_pagamento === "mensal" ? "mensal" : "semanal";
 
   return (
     <ComissoesView
       isDono={ctx.perfil.papel === "dono"}
       todayStr={todayStr}
       timeZone={ctx.barbearia.fuso_horario}
+      cicloPagamento={cicloPagamento}
     />
   );
 }
