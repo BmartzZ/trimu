@@ -323,7 +323,7 @@ export function PublicBookingFlow({
 
         {/* PASSO 1: SERVIÇO */}
         {step === 1 && servicos.length > 0 && barbeiros.length > 0 && (
-          <section className="space-y-4">
+          <section className="animate-trimu-fade space-y-4">
             <div>
               <h2 className="text-xl font-bold tracking-tight text-ink">
                 Escolha o serviço
@@ -373,7 +373,7 @@ export function PublicBookingFlow({
 
         {/* PASSO 2: BARBEIRO */}
         {step === 2 && (
-          <section className="space-y-4">
+          <section className="animate-trimu-fade space-y-4">
             <button
               type="button"
               onClick={() => setStep(1)}
@@ -460,7 +460,7 @@ export function PublicBookingFlow({
 
         {/* PASSO 3: DIA E HORÁRIO */}
         {step === 3 && (
-          <section className="space-y-5">
+          <section className="animate-trimu-fade space-y-5">
             <button
               type="button"
               onClick={() => setStep(2)}
@@ -574,7 +574,7 @@ export function PublicBookingFlow({
 
         {/* PASSO 4: DADOS DO CLIENTE */}
         {step === 4 && servico && selectedSlot && (
-          <section className="space-y-5">
+          <section className="animate-trimu-fade space-y-5">
             <button
               type="button"
               onClick={() => setStep(3)}
@@ -746,9 +746,9 @@ export function PublicBookingFlow({
 
         {/* PASSO 5: CONFIRMAÇÃO */}
         {step === 5 && confirmation && (
-          <section className="space-y-5">
+          <section className="animate-trimu-fade space-y-5">
             <div className="rounded-2xl border border-success-border bg-surface p-6 text-center shadow-calm sm:p-8">
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-bg text-success-ink">
+              <span className="animate-trimu-check mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-bg text-success-ink">
                 <Check className="h-7 w-7" />
               </span>
               <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">

@@ -440,8 +440,9 @@ export function AppShell({
                       </span>
                       {hasAlert && (
                         <span
+                          key={badgeText}
                           aria-label={`${count} notificações não lidas`}
-                          className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[#e5484d] px-1 text-[10px] font-bold leading-none text-white shadow-sm tabular-nums"
+                          className="animate-trimu-badge inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[#e5484d] px-1 text-[10px] font-bold leading-none text-white shadow-sm tabular-nums"
                         >
                           {badgeText}
                         </span>
@@ -603,7 +604,10 @@ export function AppShell({
                     }`}
                   />
                   {hasAlert && (
-                    <span className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[9px] font-bold leading-none text-white tabular-nums">
+                    <span
+                      key={badgeText}
+                      className="animate-trimu-badge absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[9px] font-bold leading-none text-white tabular-nums"
+                    >
                       {badgeText}
                     </span>
                   )}
@@ -641,7 +645,7 @@ export function AppShell({
       {isDono && mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-50 flex items-end bg-black/60 md:hidden"
+          className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end bg-black/60 md:hidden"
         >
           <div
             onClick={(e) => e.stopPropagation()}

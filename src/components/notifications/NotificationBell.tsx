@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
@@ -66,9 +66,10 @@ export function NotificationBell({
       )}
       {unreadTotal > 0 && (
         <span
+          key={badge}
           className={`${
             compact ? "absolute -right-1.5 -top-1.5" : ""
-          } inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[10px] font-bold leading-none text-white shadow-sm tabular-nums`}
+          } animate-trimu-badge inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[10px] font-bold leading-none text-white shadow-sm tabular-nums`}
         >
           {badge}
         </span>
@@ -98,7 +99,31 @@ export function NotificationPanel({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<FilterTab>("todas");
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
   useEscapeKey(open, onClose);
+
+  // Mantém o painel montado brevemente para animar saída suave (160ms)
+  useEffect(() => {
+    if (open) {
+      const t = window.setTimeout(() => {
+        setMounted(true);
+        setClosing(false);
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+    if (mounted) {
+      const tStart = window.setTimeout(() => setClosing(true), 0);
+      const tEnd = window.setTimeout(() => {
+        setMounted(false);
+        setClosing(false);
+      }, 170);
+      return () => {
+        window.clearTimeout(tStart);
+        window.clearTimeout(tEnd);
+      };
+    }
+  }, [open, mounted]);
 
   const badge = formatBadgeCount(unreadTotal);
 
@@ -150,17 +175,21 @@ export function NotificationPanel({
   }
 
   const portalPanel =
-    open && typeof document !== "undefined"
+    mounted && typeof document !== "undefined"
       ? createPortal(
           <div
             onClick={onClose}
-            className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 sm:items-start sm:justify-start sm:p-4 sm:pl-[268px] sm:pt-4 sm:bg-black/35 sm:backdrop-blur-[1px]"
+            className={`fixed inset-0 z-[70] flex items-end justify-center bg-black/55 sm:items-start sm:justify-start sm:p-4 sm:pl-[268px] sm:pt-4 sm:bg-black/35 sm:backdrop-blur-[1px] ${
+              closing ? "animate-trimu-backdrop-out" : "animate-trimu-backdrop"
+            }`}
           >
             <div
               role="dialog"
               aria-label="Central de notificações"
               onClick={(e) => e.stopPropagation()}
-              className="animate-trimu-sheet flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border-strong/80 bg-surface shadow-pop sm:max-h-[min(640px,calc(100dvh-2rem))] sm:w-[420px] sm:rounded-2xl"
+              className={`flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border-strong/80 bg-surface shadow-pop sm:max-h-[min(640px,calc(100dvh-2rem))] sm:w-[420px] sm:rounded-2xl ${
+                closing ? "animate-trimu-notif-out" : "animate-trimu-notif-in"
+              }`}
             >
               {/* Filete dourado superior */}
               <div className="gold-hairline h-[2px] w-full shrink-0" />
@@ -256,7 +285,10 @@ export function NotificationPanel({
               )}
 
               {/* Lista limpa estilo Stripe/Linear (sem caixas pesadas) */}
-              <div className="flex-1 overflow-y-auto divide-y divide-border-subtle/60 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div
+                key={tab}
+                className="flex-1 overflow-y-auto divide-y divide-border-subtle/60 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+              >
                 {migrationPendente ? (
                   <div className="p-5">
                     <div className="rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-xs leading-relaxed text-warning-ink">
@@ -289,10 +321,13 @@ export function NotificationPanel({
                     </p>
                   </div>
                 ) : (
-                  filtradas.map((n) => (
+                  filtradas.map((n, idx) => (
                     <div
                       key={n.id}
-                      className={`group relative flex items-start gap-3 px-5 py-3.5 transition-colors ${
+                      style={{
+                        animationDelay: `${Math.min(idx, 6) * 32}ms`,
+                      }}
+                      className={`animate-trimu-item group relative flex items-start gap-3 px-5 py-3.5 transition-colors ${
                         n.lida
                           ? "hover:bg-surface-muted/35"
                           : "bg-accent-soft/[0.12] hover:bg-accent-soft/[0.2]"

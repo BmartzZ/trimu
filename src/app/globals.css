@@ -269,7 +269,7 @@ body {
   background-color: var(--trimu-scrollbar-hover);
 }
 
-/* Animações sutis de entrada */
+/* Animações GPU-only (apenas transform e opacity) inspiradas em Linear / Stripe / Apple */
 @keyframes trimu-fade-up {
   from {
     opacity: 0;
@@ -295,7 +295,7 @@ body {
 @keyframes trimu-sheet-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(20px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -303,16 +303,169 @@ body {
   }
 }
 
+@keyframes trimu-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes trimu-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes trimu-notif-in-mobile {
+  from {
+    opacity: 0.4;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes trimu-notif-out-mobile {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+
+@keyframes trimu-notif-in-desktop {
+  from {
+    opacity: 0;
+    transform: translateX(-10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes trimu-notif-out-desktop {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.98);
+  }
+}
+
+@keyframes trimu-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes trimu-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes trimu-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .animate-trimu-fade {
-  animation: trimu-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: trimu-fade-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-trimu-pop {
-  animation: trimu-pop-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: trimu-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-trimu-sheet {
-  animation: trimu-sheet-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: trimu-sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trimu-backdrop {
+  animation: trimu-backdrop-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trimu-backdrop-out {
+  animation: trimu-backdrop-out 150ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-trimu-notif-in {
+  animation: trimu-notif-in-mobile 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-trimu-notif-out {
+  animation: trimu-notif-out-mobile 160ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 640px) {
+  .animate-trimu-notif-in {
+    animation: trimu-notif-in-desktop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-trimu-notif-out {
+    animation: trimu-notif-out-desktop 150ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+}
+
+.animate-trimu-badge {
+  animation: trimu-badge-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trimu-item {
+  animation: trimu-item-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-trimu-check {
+  animation: trimu-check-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Micro-elevação somente em dispositivos com mouse (evita hover preso no celular) */
+@media (hover: hover) {
+  .trimu-card-lift {
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+  }
+  .trimu-card-lift:hover {
+    transform: translateY(-1px);
+  }
 }
 
 /* Textura arquitetônica sutil para pausas e dias fechados */
@@ -374,9 +527,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-trimu-fade,
-  .animate-trimu-pop,
-  .animate-trimu-sheet {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
