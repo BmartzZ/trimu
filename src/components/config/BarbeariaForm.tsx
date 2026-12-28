@@ -312,8 +312,16 @@ export function BarbeariaForm({
               Links com rastreio automático de origem
             </p>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Cole cada link no canal certo. Quem agendar por eles já entra classificado no{" "}
-              <strong>Painel de Controle</strong> sem ninguém precisar lembrar de marcar.
+              Cole{" "}
+              <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[11px] text-ink">
+                ?origem=insta
+              </code>{" "}
+              na bio do Instagram e{" "}
+              <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[11px] text-ink">
+                ?origem=ads
+              </code>{" "}
+              nos anúncios pagos. Quem agendar por esses links já entra classificado no{" "}
+              <strong>Painel de Controle</strong> automaticamente.
             </p>
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2">

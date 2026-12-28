@@ -902,8 +902,11 @@ export function PainelView({
                         style={{ width: `${pctServ}%` }}
                       />
                       <div
-                        className="h-full bg-emerald-400/80 transition-all duration-500"
-                        style={{ width: `${pctExtras}%` }}
+                        className="h-full transition-all duration-500"
+                        style={{
+                          width: `${pctExtras}%`,
+                          backgroundColor: "var(--trimu-success-ink)",
+                        }}
                       />
                     </div>
                     <div className="flex flex-wrap justify-between gap-1 text-[10px] tabular-nums text-ink-muted">
@@ -1431,82 +1434,87 @@ export function PainelView({
                 )}
               </div>
 
-              <div className="grid items-center gap-6 sm:grid-cols-[190px_1fr]">
-                <div className="relative mx-auto h-[190px] w-[190px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Tooltip content={<DonutTooltip />} />
-                      <Pie
-                        data={
-                          origensComValor.length > 0
-                            ? origensComValor
-                            : [{ label: "Sem dados", value: 1, color: "var(--trimu-surface-muted)", qtd: 0, pct: 0 }]
-                        }
-                        dataKey="value"
-                        nameKey="label"
-                        innerRadius={62}
-                        outerRadius={86}
-                        paddingAngle={origensComValor.length > 1 ? 3 : 0}
-                        cornerRadius={5}
-                        stroke="none"
-                        animationDuration={280}
-                      >
-                        {(origensComValor.length > 0
-                          ? origensComValor
-                          : [{ color: "var(--trimu-surface-muted)", label: "vazio" }]
-                        ).map((entry, idx) => (
-                          <Cell key={`${entry.label}-${idx}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-                      Total
-                    </span>
-                    <span className="mt-0.5 text-sm font-bold tabular-nums text-ink">
-                      {formatBRL(fatTotal)}
-                    </span>
-                    <span className="text-[10px] tabular-nums text-ink-muted">
-                      {payload.kpis.qtd_concluidos}{" "}
-                      {payload.kpis.qtd_concluidos === 1
-                        ? "atendimento"
-                        : "atendimentos"}
-                    </span>
+              {payload.kpis.qtd_concluidos === 0 || origensComValor.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-canvas/50 px-4 py-10 text-center">
+                  <Sparkles className="h-5 w-5 text-ink-muted/70" />
+                  <p className="mt-2 text-xs font-semibold text-ink">
+                    Sem movimentação no período
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                    Assim que houver atendimentos concluídos, as origens aparecerão aqui.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid items-center gap-6 sm:grid-cols-[190px_1fr]">
+                  <div className="relative mx-auto h-[190px] w-[190px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Tooltip content={<DonutTooltip />} />
+                        <Pie
+                          data={origensComValor}
+                          dataKey="value"
+                          nameKey="label"
+                          innerRadius={62}
+                          outerRadius={86}
+                          paddingAngle={origensComValor.length > 1 ? 3 : 0}
+                          cornerRadius={5}
+                          stroke="none"
+                          animationDuration={280}
+                        >
+                          {origensComValor.map((entry, idx) => (
+                            <Cell key={`${entry.label}-${idx}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                        Total
+                      </span>
+                      <span className="mt-0.5 text-sm font-bold tabular-nums text-ink">
+                        {formatBRL(fatTotal)}
+                      </span>
+                      <span className="text-[10px] tabular-nums text-ink-muted">
+                        {payload.kpis.qtd_concluidos}{" "}
+                        {payload.kpis.qtd_concluidos === 1
+                          ? "atendimento"
+                          : "atendimentos"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {origensAllSorted.map((o) => (
+                      <div key={o.origem} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="flex items-center gap-2 font-medium text-ink">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: o.color }}
+                            />
+                            {o.label}
+                          </span>
+                          <span className="tabular-nums text-ink-muted">
+                            <strong className="text-ink">
+                              {formatBRL(o.valor_centavos)}
+                            </strong>{" "}
+                            · {o.pct}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${o.pct}%`,
+                              backgroundColor: o.color,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-
-                <div className="space-y-3">
-                  {origensAllSorted.map((o) => (
-                    <div key={o.origem} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="flex items-center gap-2 font-medium text-ink">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: o.color }}
-                          />
-                          {o.label}
-                        </span>
-                        <span className="tabular-nums text-ink-muted">
-                          <strong className="text-ink">
-                            {formatBRL(o.valor_centavos)}
-                          </strong>{" "}
-                          · {o.pct}%
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${o.pct}%`,
-                            backgroundColor: o.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
             </section>
 
             {/* Formas de pagamento */}
@@ -1968,6 +1976,9 @@ export function PainelView({
                       {payload.perdas.slots_vazios === 1
                         ? "vaga estimada"
                         : "vagas estimadas"}
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-ink-muted/80">
+                      Janelas livres do expediente × ticket médio.
                     </p>
                   </div>
                 </div>

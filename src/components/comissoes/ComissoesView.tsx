@@ -605,63 +605,71 @@ export function ComissoesView({
                       </div>
 
                       {isDono && (
-                        <div className="flex items-center gap-2">
-                          {!r.fechamento && !r.tem_sobreposicao && statusPeriodo === "aberto" && (
-                            <button
-                              type="button"
-                              disabled={busyId === r.barbeiro.id}
-                              onClick={() => fecharSemana(r.barbeiro.id)}
-                              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-solid px-3.5 text-xs font-semibold text-on-solid hover:bg-solid-hover disabled:opacity-60 cursor-pointer"
-                            >
-                              {busyId === r.barbeiro.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Lock className="h-3.5 w-3.5" />
-                              )}
-                              Fechar semana
-                            </button>
-                          )}
-                          {r.fechamento && r.fechamento.status === "fechado" && (
-                            <>
+                        <div className="flex flex-col items-start gap-1 sm:items-end">
+                          <div className="flex items-center gap-2">
+                            {!r.fechamento && !r.tem_sobreposicao && statusPeriodo === "aberto" && (
                               <button
                                 type="button"
-                                disabled={busyId === r.fechamento.id}
-                                onClick={() => marcarPago(r.fechamento!.id)}
-                                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                                disabled={busyId === r.barbeiro.id}
+                                onClick={() => fecharSemana(r.barbeiro.id)}
+                                title="Trava o valor do período para pagamento. Pode ser destravado antes de pagar."
+                                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-solid px-3.5 text-xs font-semibold text-on-solid hover:bg-solid-hover disabled:opacity-60 cursor-pointer"
                               >
-                                <Wallet className="h-3.5 w-3.5" />
-                                Marcar paga
+                                {busyId === r.barbeiro.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Lock className="h-3.5 w-3.5" />
+                                )}
+                                Fechar semana
                               </button>
-                              {confirmUnlockId === r.fechamento.id ? (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    disabled={busyId === r.fechamento.id}
-                                    onClick={() => destravarSemana(r.fechamento!.id)}
-                                    className="inline-flex h-10 items-center rounded-xl bg-warning-ink px-3 text-xs font-bold text-canvas disabled:opacity-60 cursor-pointer"
-                                  >
-                                    Destravar?
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmUnlockId(null)}
-                                    className="inline-flex h-10 items-center rounded-xl border border-border-subtle px-2.5 text-xs text-ink-muted hover:text-ink cursor-pointer"
-                                  >
-                                    Não
-                                  </button>
-                                </div>
-                              ) : (
+                            )}
+                            {r.fechamento && r.fechamento.status === "fechado" && (
+                              <>
                                 <button
                                   type="button"
                                   disabled={busyId === r.fechamento.id}
-                                  onClick={() => setConfirmUnlockId(r.fechamento!.id)}
-                                  title="Destravar semana"
-                                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                                  onClick={() => marcarPago(r.fechamento!.id)}
+                                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
                                 >
-                                  <Unlock className="h-4 w-4" />
+                                  <Wallet className="h-3.5 w-3.5" />
+                                  Marcar paga
                                 </button>
-                              )}
-                            </>
+                                {confirmUnlockId === r.fechamento.id ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={busyId === r.fechamento.id}
+                                      onClick={() => destravarSemana(r.fechamento!.id)}
+                                      className="inline-flex h-10 items-center rounded-xl bg-warning-ink px-3 text-xs font-bold text-canvas disabled:opacity-60 cursor-pointer"
+                                    >
+                                      Destravar?
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmUnlockId(null)}
+                                      className="inline-flex h-10 items-center rounded-xl border border-border-subtle px-2.5 text-xs text-ink-muted hover:text-ink cursor-pointer"
+                                    >
+                                      Não
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === r.fechamento.id}
+                                    onClick={() => setConfirmUnlockId(r.fechamento!.id)}
+                                    title="Destravar semana"
+                                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                                  >
+                                    <Unlock className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                          {!r.fechamento && !r.tem_sobreposicao && statusPeriodo === "aberto" && (
+                            <p className="max-w-[230px] text-[10px] leading-snug text-ink-muted sm:text-right">
+                              Trava o valor do período para pagamento. Dá para destravar antes de pagar.
+                            </p>
                           )}
                         </div>
                       )}

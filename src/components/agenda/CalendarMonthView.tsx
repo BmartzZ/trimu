@@ -130,6 +130,7 @@ export function CalendarMonthView({
                 tabIndex={0}
                 onClick={() => setSelectedDay(dayStr)}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     setSelectedDay(dayStr);
@@ -193,13 +194,15 @@ export function CalendarMonthView({
                         key={ag.id}
                         type="button"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
+                          setSelectedDay(dayStr);
                           onSelectAgendamento(ag);
                         }}
-                        className={`flex w-full items-center gap-1 truncate rounded-md border px-1.5 py-0.5 text-left text-[10px] font-medium transition hover:brightness-110 cursor-pointer ${meta.cardClass}`}
+                        className={`relative z-10 flex w-full items-center gap-1 truncate rounded-md border px-1.5 py-0.5 text-left text-[10px] font-medium transition hover:brightness-110 cursor-pointer ${meta.cardClass}`}
                       >
                         <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          className="barber-avatar h-1.5 w-1.5 shrink-0 rounded-full"
                           style={{ backgroundColor: barb?.cor_agenda }}
                         />
                         <span className="font-mono font-bold tabular-nums">
@@ -310,7 +313,7 @@ export function CalendarMonthView({
                     </div>
                   </div>
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="barber-avatar h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: barb?.cor_agenda }}
                   />
                 </button>

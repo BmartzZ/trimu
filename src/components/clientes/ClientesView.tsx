@@ -213,6 +213,9 @@ export function ClientesView({
               </button>
             ))}
           </div>
+          <p className="text-[11px] text-ink-muted">
+            Sumidos = sem atendimento concluído acima do limite configurado em Barbearia.
+          </p>
           {loading && payload && (
             <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
@@ -548,6 +551,9 @@ function ClienteDetalheModal({
                       label: o.label,
                     }))}
                   />
+                  <p className="text-[11px] leading-snug text-ink-muted">
+                    Canal por onde o cliente chegou pela primeira vez (usado como padrão nos próximos atendimentos).
+                  </p>
                 </div>
 
                 <div className="space-y-1">

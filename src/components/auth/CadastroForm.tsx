@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+const noopSubscribe = () => () => {};
+const getClientOriginPrefix = () => `${window.location.origin}/`;
+const getServerOriginPrefix = () => "/";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +23,11 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const originPrefix = useSyncExternalStore(
+    noopSubscribe,
+    getClientOriginPrefix,
+    getServerOriginPrefix
+  );
 
   function handleNomeBarbeariaChange(val: string) {
     setNomeBarbearia(val);
@@ -155,8 +164,8 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
           Endereço do link de agendamento
         </label>
         <div className="flex h-12 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
-          <span className="border-r border-border-subtle bg-surface-muted px-3 text-sm text-ink-muted select-none">
-            trimu.app/
+          <span className="max-w-[55%] truncate border-r border-border-subtle bg-surface-muted px-3 text-sm text-ink-muted select-none">
+            {originPrefix}
           </span>
           <input
             id="slug"

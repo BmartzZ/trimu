@@ -46,6 +46,7 @@ export function BarbeirosManager({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
 
   useEscapeKey(modalOpen, () => setModalOpen(false));
 
@@ -277,13 +278,45 @@ export function BarbeirosManager({
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleAtivo(b)}
+                  onClick={() => {
+                    if (b.ativo) {
+                      setConfirmDeactivateId(b.id);
+                    } else {
+                      void toggleAtivo(b);
+                    }
+                  }}
                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
                 >
                   <Power className="h-3.5 w-3.5" />
                   {b.ativo ? "Desativar" : "Reativar"}
                 </button>
               </div>
+              {b.ativo && confirmDeactivateId === b.id && (
+                <div className="rounded-xl border border-warning-border bg-warning-bg/70 p-3 text-xs space-y-2.5">
+                  <p className="leading-relaxed text-warning-ink">
+                    Ao desativar, <strong>{b.apelido || b.nome}</strong> sai do link público e da agenda, mas o histórico e as comissões são mantidos.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeactivateId(null)}
+                      className="h-8 flex-1 rounded-lg border border-border-subtle bg-surface font-medium text-ink cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeactivateId(null);
+                        void toggleAtivo(b);
+                      }}
+                      className="h-8 flex-1 rounded-lg bg-warning-ink font-bold text-canvas cursor-pointer"
+                    >
+                      Confirmar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -406,6 +439,9 @@ export function BarbeirosManager({
                     placeholder="Vazio = igual serviço"
                     className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                   />
+                  <p className="text-[11px] leading-snug text-ink-muted">
+                    Deixe em branco para usar a mesma % dos serviços.
+                  </p>
                 </div>
               </div>
 

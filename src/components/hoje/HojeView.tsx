@@ -305,12 +305,14 @@ export function HojeView({
             {formatBRL(perdas?.perda_total_centavos ?? 0)}
           </p>
           <p className="mt-0.5 text-[11px] text-ink-muted">
-            Informativo · não afeta o lucro
+            {isDono
+              ? "Informativo · não afeta o lucro"
+              : "Informativo · não afeta sua comissão"}
           </p>
         </button>
       </div>
 
-      {/* Breakdown informativo de oportunidades (não afeta o lucro) */}
+      {/* Breakdown informativo de oportunidades (não afeta o lucro/comissão) */}
       {showPerdasDetalhe && perdas && (
         <div className="rounded-2xl border border-dashed border-border-strong/70 bg-surface/85 p-4 shadow-calm space-y-3 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -319,7 +321,9 @@ export function HojeView({
               Dinheiro na mesa (informativo)
             </div>
             <span className="rounded-full border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[10px] font-semibold text-ink-muted">
-              Apenas acompanhamento · Não desconta do lucro
+              {isDono
+                ? "Apenas acompanhamento · Não desconta do lucro"
+                : "Apenas acompanhamento · Não afeta sua comissão"}
             </span>
           </div>
           <div className="grid gap-3 sm:grid-cols-3 text-xs">
