@@ -1,0 +1,369 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Loader2, Search, UserCheck, X } from "lucide-react";
+import { formatBRL } from "@/lib/money";
+import { formatPhoneBR } from "@/lib/phone";
+import { ORIGENS_SELECIONAVEIS } from "@/lib/constants";
+import { Select } from "@/components/ui/Select";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { TimePicker } from "@/components/ui/TimePicker";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
+import type { Barbeiro, OrigemCliente, Servico } from "@/types/database";
+
+interface ClienteResumo {
+  id: string;
+  nome: string;
+  telefone_whatsapp: string;
+  origem_inicial: OrigemCliente;
+}
+
+export function ModalEncaixe({
+  open,
+  onClose,
+  onSaved,
+  isDono,
+  barbeiros,
+  servicos,
+  defaultBarbeiroId,
+  defaultData,
+  defaultHora,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  isDono: boolean;
+  barbeiros: Barbeiro[];
+  servicos: Servico[];
+  defaultBarbeiroId: string;
+  defaultData: string;
+  defaultHora: string;
+}) {
+  const [barbeiroId, setBarbeiroId] = useState(defaultBarbeiroId);
+  const [servicoId, setServicoId] = useState(servicos[0]?.id ?? "");
+  const [data, setData] = useState(defaultData);
+  const [hora, setHora] = useState(defaultHora);
+
+  const [busca, setBusca] = useState("");
+  const [resultados, setResultados] = useState<ClienteResumo[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [clienteSelecionado, setClienteSelecionado] =
+    useState<ClienteResumo | null>(null);
+
+  const [novoNome, setNovoNome] = useState("");
+  const [novoTelefone, setNovoTelefone] = useState("");
+  const [origem, setOrigem] = useState<OrigemCliente>("porta");
+  const [observacoes, setObservacoes] = useState("");
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEscapeKey(open, onClose);
+
+  useEffect(() => {
+    if (!open || clienteSelecionado || busca.trim().length < 2) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/clientes/buscar?q=${encodeURIComponent(busca.trim())}`, {
+        signal: controller.signal,
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          setResultados((json.clientes ?? []) as ClienteResumo[]);
+          setBuscando(false);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setResultados([]);
+            setBuscando(false);
+          }
+        });
+    }, 220);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [busca, open, clienteSelecionado]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/agenda/agendamentos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barbeiroId,
+          servicoId,
+          data,
+          hora,
+          clienteId: clienteSelecionado?.id ?? null,
+          clienteNome: clienteSelecionado ? null : (novoNome || busca).trim(),
+          clienteTelefone: clienteSelecionado ? null : novoTelefone,
+          origemCliente: origem,
+          observacoes: observacoes || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Não foi possível criar o encaixe.");
+        return;
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-trimu-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6"
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-ink">Novo encaixe / agendamento</h3>
+            <p className="text-xs text-ink-muted">
+              Para cliente de porta ou que chamou no WhatsApp.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-ink">
+              {error}
+            </div>
+          )}
+
+          {/* Busca rápida de cliente */}
+          {clienteSelecionado ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-success-border bg-success-bg p-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserCheck className="h-4 w-4 shrink-0 text-success-ink" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-success-ink">
+                    {clienteSelecionado.nome}
+                  </p>
+                  <p className="text-xs tabular-nums text-success-ink/80">
+                    {formatPhoneBR(clienteSelecionado.telefone_whatsapp)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setClienteSelecionado(null);
+                  setBusca("");
+                }}
+                className="text-xs font-medium text-success-ink underline cursor-pointer"
+              >
+                Trocar
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas/60 p-3.5">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Buscar cliente (nome ou WhatsApp)
+                </label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    value={busca}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBusca(val);
+                      if (val.trim().length < 2) {
+                        setResultados([]);
+                        setBuscando(false);
+                      } else {
+                        setBuscando(true);
+                      }
+                    }}
+                    placeholder="Digite nome ou telefone..."
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-input pl-9 pr-3 text-sm focus:border-accent focus:outline-none"
+                  />
+                  {buscando && (
+                    <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-accent" />
+                  )}
+                </div>
+                {resultados.length > 0 && (
+                  <div className="max-h-40 overflow-y-auto rounded-lg border border-border-subtle bg-surface divide-y divide-border-subtle">
+                    {resultados.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setClienteSelecionado(c);
+                          if (c.origem_inicial !== "nao_informada") {
+                            setOrigem(c.origem_inicial);
+                          }
+                        }}
+                        className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-surface-muted cursor-pointer"
+                      >
+                        <span className="font-medium text-ink">{c.nome}</span>
+                        <span className="text-xs tabular-nums text-ink-muted">
+                          {formatPhoneBR(c.telefone_whatsapp)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2 border-t border-border-subtle/70 pt-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink-muted">
+                    Ou novo cliente — Nome
+                  </label>
+                  <input
+                    required={!clienteSelecionado}
+                    value={novoNome}
+                    onChange={(e) => setNovoNome(e.target.value)}
+                    placeholder="Ex.: João Silva"
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-input px-3 text-sm focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink-muted">
+                    WhatsApp
+                  </label>
+                  <input
+                    required={!clienteSelecionado}
+                    type="tel"
+                    value={novoTelefone}
+                    onChange={(e) => setNovoTelefone(formatPhoneBR(e.target.value))}
+                    placeholder="(11) 99999-9999"
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Serviço e Barbeiro */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-ink">Serviço</label>
+              <Select
+                value={servicoId}
+                onChange={setServicoId}
+                options={servicos.map((s) => ({
+                  value: s.id,
+                  label: s.nome,
+                  subtitle: `${formatBRL(s.preco_centavos)} · ${s.duracao_min} min`,
+                }))}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-ink">Barbeiro</label>
+              <Select
+                disabled={!isDono}
+                value={barbeiroId}
+                onChange={setBarbeiroId}
+                options={barbeiros.map((b) => ({
+                  value: b.id,
+                  label: b.apelido || b.nome,
+                  dotColor: b.cor_agenda,
+                }))}
+              />
+            </div>
+          </div>
+
+          {/* Data e hora */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-ink">Data</label>
+              <DatePicker value={data} onChange={setData} />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-ink">Horário</label>
+              <TimePicker
+                value={hora}
+                onChange={setHora}
+                minuteStep={5}
+                className="w-full h-11 rounded-xl px-3.5"
+              />
+            </div>
+          </div>
+
+          {/* Origem */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              Origem do cliente
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {ORIGENS_SELECIONAVEIS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setOrigem(o.value)}
+                  className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition cursor-pointer ${
+                    origem === o.value
+                      ? "border-accent bg-accent-soft text-accent-ink"
+                      : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {o.short}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-ink">
+              Observação <span className="font-normal text-ink-muted">(opcional)</span>
+            </label>
+            <input
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+              placeholder="Anotação rápida do atendimento"
+              className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div className="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 flex-1 rounded-xl border border-border-subtle text-sm font-medium text-ink hover:bg-surface-muted cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving || servicos.length === 0 || barbeiros.length === 0}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+            >
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Confirmar encaixe
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

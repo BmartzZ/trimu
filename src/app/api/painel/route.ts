@@ -1,0 +1,684 @@
+import { NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { calcularPerdas } from "@/lib/losses";
+import {
+  calcularCustosFixosPeriodo,
+  FORMAS_PAGAMENTO,
+  ORIGENS_CLIENTE,
+} from "@/lib/constants";
+import {
+  addDaysToDateStr,
+  formatDateShortPt,
+  formatWeekdayShortPt,
+  getMinutesOfDayInTz,
+  getMondayOfWeekStr,
+  getTodayDateStr,
+  getUtcRangeForLocalDate,
+} from "@/lib/slots";
+import type {
+  Barbeiro,
+  BloqueioAgenda,
+  FormaPagamento,
+  HorarioBarbearia,
+  HorarioBarbeiro,
+  OrigemCliente,
+  Servico,
+  StatusAgendamento,
+} from "@/types/database";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function daysBetweenDateStr(a: string, b: string): number {
+  const [ay, am, ad] = a.split("-").map(Number);
+  const [by, bm, bd] = b.split("-").map(Number);
+  const msA = Date.UTC(ay, am - 1, ad);
+  const msB = Date.UTC(by, bm - 1, bd);
+  return Math.round((msB - msA) / 86_400_000);
+}
+
+export async function GET(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+
+  const fuso = ctx.barbearia.fuso_horario;
+  const today = getTodayDateStr(fuso);
+  const defaultInicio = getMondayOfWeekStr(today, fuso);
+  const defaultFim = addDaysToDateStr(defaultInicio, 6, fuso);
+
+  const { searchParams } = new URL(request.url);
+  const inicio =
+    searchParams.get("inicio") && DATE_RE.test(searchParams.get("inicio")!)
+      ? searchParams.get("inicio")!
+      : defaultInicio;
+  const fim =
+    searchParams.get("fim") && DATE_RE.test(searchParams.get("fim")!)
+      ? searchParams.get("fim")!
+      : defaultFim;
+
+  if (inicio > fim) {
+    return NextResponse.json(
+      { error: "Período inválido." },
+      { status: 400 }
+    );
+  }
+
+  const isDono = ctx.perfil.papel === "dono";
+  const supabase = await createClient();
+
+  const spanDays = Math.min(Math.max(daysBetweenDateStr(inicio, fim) + 1, 1), 370);
+  const granularity: "dia" | "mes" = spanDays > 62 ? "mes" : "dia";
+  const prevFim = addDaysToDateStr(inicio, -1, fuso);
+  const prevInicio = addDaysToDateStr(prevFim, -(spanDays - 1), fuso);
+
+  const { startIso } = getUtcRangeForLocalDate(inicio, fuso);
+  const { endIso } = getUtcRangeForLocalDate(fim, fuso);
+  const { startIso: prevStartIso } = getUtcRangeForLocalDate(prevInicio, fuso);
+  const { endIso: prevEndIso } = getUtcRangeForLocalDate(prevFim, fuso);
+  const refStartIso = getUtcRangeForLocalDate(
+    addDaysToDateStr(today, -30, fuso),
+    fuso
+  ).startIso;
+
+  let barbQuery = supabase
+    .from("barbeiros")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .order("ordem", { ascending: true });
+
+  if (!isDono && ctx.barbeiro) {
+    barbQuery = barbQuery.eq("id", ctx.barbeiro.id);
+  }
+
+  const { data: barbeirosData } = await barbQuery;
+  const barbeiros = (barbeirosData ?? []) as Barbeiro[];
+  const ativosBarbeiroIds = barbeiros.filter((b) => b.ativo).map((b) => b.id);
+  const allTargetIds = !isDono
+    ? ctx.barbeiro
+      ? [ctx.barbeiro.id]
+      : []
+    : barbeiros.map((b) => b.id);
+
+  if (allTargetIds.length === 0) {
+    return NextResponse.json({
+      isDono,
+      inicio,
+      fim,
+      prevInicio,
+      prevFim,
+      diasClienteSumido: ctx.barbearia.dias_cliente_sumido,
+      kpis: {
+        faturamento_total_centavos: 0,
+        faturamento_servicos_centavos: 0,
+        faturamento_extras_centavos: 0,
+        faturamento_anterior_centavos: 0,
+        comissao_total_centavos: 0,
+        qtd_concluidos: 0,
+        qtd_concluidos_anterior: 0,
+        ticket_medio_centavos: 0,
+      },
+      perdas: calcularPerdas({
+        startDate: inicio,
+        endDate: fim,
+        timeZone: fuso,
+        barbeiroIds: [],
+        horariosLoja: [],
+        horariosBarbeiros: [],
+        bloqueios: [],
+        agendamentos: [],
+        referenciaConcluidos: [],
+        servicosAtivos: [],
+      }),
+      porOrigem: [],
+      porPagamento: [],
+      porTurno: [],
+      serieDiaria: [],
+      retencao: { novos: 0, recorrentes: 0, sumidos_total: 0, sumidos: [] },
+      rankingBarbeiros: null,
+    });
+  }
+
+  const [
+    { data: agsPeriodoData },
+    { data: agsPrevData },
+    { data: historicoConcluidosData },
+    { data: horariosLojaData },
+    { data: horariosBarbeirosData },
+    { data: bloqueiosData },
+    { data: servicosData },
+    custosFixosResult,
+  ] = await Promise.all([
+    supabase
+      .from("agendamentos")
+      .select(
+        "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
+      )
+      .eq("barbearia_id", ctx.barbearia.id)
+      .in("barbeiro_id", allTargetIds)
+      .gte("inicio", startIso)
+      .lt("inicio", endIso),
+    supabase
+      .from("agendamentos")
+      .select("valor_total_centavos, status")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .in("barbeiro_id", allTargetIds)
+      .eq("status", "concluido")
+      .gte("inicio", prevStartIso)
+      .lt("inicio", prevEndIso),
+    supabase
+      .from("agendamentos")
+      .select(
+        "cliente_id, barbeiro_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
+      )
+      .eq("barbearia_id", ctx.barbearia.id)
+      .in("barbeiro_id", allTargetIds)
+      .eq("status", "concluido")
+      .order("inicio", { ascending: true }),
+    supabase
+      .from("horarios_barbearia")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id),
+    supabase
+      .from("horarios_barbeiro")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .in("barbeiro_id", allTargetIds),
+    supabase
+      .from("bloqueios_agenda")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .lt("inicio", endIso)
+      .gt("fim", startIso),
+    supabase
+      .from("servicos")
+      .select("preco_centavos, duracao_min, tipo, ativo")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("tipo", "servico")
+      .eq("ativo", true),
+    isDono
+      ? supabase
+          .from("custos_fixos")
+          .select("valor_mensal_centavos, ativo")
+          .eq("barbearia_id", ctx.barbearia.id)
+          .eq("ativo", true)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  const agsPeriodo = agsPeriodoData ?? [];
+  const concluidosPeriodo = agsPeriodo.filter((a) => a.status === "concluido");
+  const prevConcluidos = agsPrevData ?? [];
+
+  const faturamentoServicos = concluidosPeriodo.reduce(
+    (s, a) => s + a.preco_servico_centavos,
+    0
+  );
+  const faturamentoExtras = concluidosPeriodo.reduce(
+    (s, a) => s + (a.valor_extras_centavos ?? 0),
+    0
+  );
+  const faturamentoTotal = faturamentoServicos + faturamentoExtras;
+  const comissaoTotal = concluidosPeriodo.reduce(
+    (s, a) => s + (a.comissao_total_centavos ?? 0),
+    0
+  );
+  const faturamentoAnterior = prevConcluidos.reduce(
+    (s, a) => s + (a.valor_total_centavos ?? 0),
+    0
+  );
+
+  // Perdas (usa apenas barbeiros ativos para horários vazios)
+  const historicoConcluidos = historicoConcluidosData ?? [];
+  const refConcluidos30d = historicoConcluidos
+    .filter((h) => h.inicio >= refStartIso)
+    .map((h) => ({
+      preco_servico_centavos: h.preco_servico_centavos,
+      duracao_min: h.duracao_min,
+    }));
+
+  const perdas = calcularPerdas({
+    startDate: inicio,
+    endDate: fim,
+    timeZone: fuso,
+    barbeiroIds: ativosBarbeiroIds,
+    horariosLoja: (horariosLojaData ?? []) as HorarioBarbearia[],
+    horariosBarbeiros: (horariosBarbeirosData ?? []) as HorarioBarbeiro[],
+    bloqueios: (bloqueiosData ?? []) as BloqueioAgenda[],
+    agendamentos: agsPeriodo.map((a) => ({
+      barbeiro_id: a.barbeiro_id,
+      inicio: a.inicio,
+      fim: a.fim,
+      duracao_min: a.duracao_min,
+      preco_servico_centavos: a.preco_servico_centavos,
+      status: a.status as StatusAgendamento,
+    })),
+    referenciaConcluidos: refConcluidos30d,
+    servicosAtivos: (servicosData ?? []) as Pick<
+      Servico,
+      "preco_centavos" | "duracao_min"
+    >[],
+  });
+
+  // Faturamento por origem
+  const origemMap = new Map<
+    OrigemCliente,
+    { qtd: number; valor_centavos: number }
+  >();
+  for (const o of ORIGENS_CLIENTE) {
+    origemMap.set(o.value, { qtd: 0, valor_centavos: 0 });
+  }
+  for (const a of concluidosPeriodo) {
+    const key = (a.origem_cliente as OrigemCliente) ?? "nao_informada";
+    const cur = origemMap.get(key) ?? { qtd: 0, valor_centavos: 0 };
+    cur.qtd += 1;
+    cur.valor_centavos += a.valor_total_centavos ?? 0;
+    origemMap.set(key, cur);
+  }
+  const porOrigem = ORIGENS_CLIENTE.map((o) => {
+    const stats = origemMap.get(o.value)!;
+    return {
+      origem: o.value,
+      label: o.label,
+      short: o.short,
+      qtd: stats.qtd,
+      valor_centavos: stats.valor_centavos,
+      pct:
+        faturamentoTotal > 0
+          ? Math.round((stats.valor_centavos / faturamentoTotal) * 100)
+          : 0,
+    };
+  });
+
+  // Mix por forma de pagamento
+  const pagMap = new Map<FormaPagamento, { qtd: number; valor_centavos: number }>();
+  for (const fp of FORMAS_PAGAMENTO) {
+    pagMap.set(fp.value, { qtd: 0, valor_centavos: 0 });
+  }
+  for (const a of concluidosPeriodo) {
+    const key = (a.forma_pagamento as FormaPagamento | null) ?? "outro";
+    const cur = pagMap.get(key) ?? { qtd: 0, valor_centavos: 0 };
+    cur.qtd += 1;
+    cur.valor_centavos += a.valor_total_centavos ?? 0;
+    pagMap.set(key, cur);
+  }
+  const porPagamento = FORMAS_PAGAMENTO.map((fp) => {
+    const stats = pagMap.get(fp.value)!;
+    return {
+      forma: fp.value,
+      label: fp.label,
+      qtd: stats.qtd,
+      valor_centavos: stats.valor_centavos,
+      pct:
+        faturamentoTotal > 0
+          ? Math.round((stats.valor_centavos / faturamentoTotal) * 100)
+          : 0,
+    };
+  });
+
+  // Distribuição por turno (Manhã / Tarde / Noite)
+  const turnoBuckets = {
+    manha: { label: "Manhã", faixa: "até 12h", qtd: 0, valor_centavos: 0 },
+    tarde: { label: "Tarde", faixa: "12h–18h", qtd: 0, valor_centavos: 0 },
+    noite: { label: "Noite", faixa: "após 18h", qtd: 0, valor_centavos: 0 },
+  };
+  for (const a of concluidosPeriodo) {
+    const min = getMinutesOfDayInTz(a.inicio, fuso);
+    const key = min < 12 * 60 ? "manha" : min < 18 * 60 ? "tarde" : "noite";
+    turnoBuckets[key].qtd += 1;
+    turnoBuckets[key].valor_centavos += a.valor_total_centavos ?? 0;
+  }
+  const porTurno = Object.entries(turnoBuckets).map(([key, t]) => ({
+    turno: key,
+    ...t,
+    pct:
+      faturamentoTotal > 0
+        ? Math.round((t.valor_centavos / faturamentoTotal) * 100)
+        : 0,
+  }));
+
+  // Série diária (≤ 62 dias) ou mensal (> 62 dias, ex.: Este ano)
+  const localDateFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: fuso,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const MONTH_SHORT_PT = [
+    "Jan",
+    "Fev",
+    "Mar",
+    "Abr",
+    "Mai",
+    "Jun",
+    "Jul",
+    "Ago",
+    "Set",
+    "Out",
+    "Nov",
+    "Dez",
+  ];
+  const MONTH_LONG_PT = [
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro",
+  ];
+
+  let serieDiaria: {
+    data: string;
+    label: string;
+    dataCompleta: string;
+    faturamento_centavos: number;
+    perdas_centavos: number;
+    atendimentos: number;
+  }[];
+
+  if (granularity === "mes") {
+    const monthlyMap = new Map<
+      string,
+      { faturamento: number; perdas: number; atendimentos: number }
+    >();
+    const [sy, sm] = inicio.split("-").map(Number);
+    const [ey, em] = fim.split("-").map(Number);
+    let y = sy;
+    let m = sm;
+    let mGuard = 0;
+    while ((y < ey || (y === ey && m <= em)) && mGuard < 24) {
+      monthlyMap.set(`${y}-${String(m).padStart(2, "0")}`, {
+        faturamento: 0,
+        perdas: 0,
+        atendimentos: 0,
+      });
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+      mGuard += 1;
+    }
+    for (const a of agsPeriodo) {
+      const monthKey = localDateFmt.format(new Date(a.inicio)).slice(0, 7);
+      const bucket = monthlyMap.get(monthKey);
+      if (!bucket) continue;
+      if (a.status === "concluido") {
+        bucket.faturamento += a.valor_total_centavos ?? 0;
+        bucket.atendimentos += 1;
+      } else if (a.status === "falta" || a.status === "cancelado") {
+        bucket.perdas += a.preco_servico_centavos ?? 0;
+      }
+    }
+    serieDiaria = Array.from(monthlyMap.entries()).map(([monthKey, vals]) => {
+      const [yy, mm] = monthKey.split("-").map(Number);
+      const idx = Math.max(0, Math.min(11, mm - 1));
+      return {
+        data: monthKey,
+        label: sy === ey ? MONTH_SHORT_PT[idx] : `${MONTH_SHORT_PT[idx]}/${String(yy).slice(2)}`,
+        dataCompleta: `${MONTH_LONG_PT[idx]} de ${yy}`,
+        faturamento_centavos: vals.faturamento,
+        perdas_centavos: vals.perdas,
+        atendimentos: vals.atendimentos,
+      };
+    });
+  } else {
+    const dailyMap = new Map<
+      string,
+      { faturamento: number; perdas: number; atendimentos: number }
+    >();
+    let dCursor = inicio;
+    let dGuard = 0;
+    while (dCursor <= fim && dGuard < 62) {
+      dailyMap.set(dCursor, { faturamento: 0, perdas: 0, atendimentos: 0 });
+      dCursor = addDaysToDateStr(dCursor, 1, fuso);
+      dGuard += 1;
+    }
+    for (const a of agsPeriodo) {
+      const dayKey = localDateFmt.format(new Date(a.inicio));
+      const bucket = dailyMap.get(dayKey);
+      if (!bucket) continue;
+      if (a.status === "concluido") {
+        bucket.faturamento += a.valor_total_centavos ?? 0;
+        bucket.atendimentos += 1;
+      } else if (a.status === "falta" || a.status === "cancelado") {
+        bucket.perdas += a.preco_servico_centavos ?? 0;
+      }
+    }
+    serieDiaria = Array.from(dailyMap.entries()).map(([dateStr, vals]) => ({
+      data: dateStr,
+      label:
+        spanDays <= 10
+          ? formatWeekdayShortPt(dateStr, fuso)
+          : formatDateShortPt(dateStr, fuso),
+      dataCompleta: formatDateShortPt(dateStr, fuso),
+      faturamento_centavos: vals.faturamento,
+      perdas_centavos: vals.perdas,
+      atendimentos: vals.atendimentos,
+    }));
+  }
+
+  // Retenção: Novos vs Recorrentes no período + Sumidos históricos
+  const barbNameMap = new Map(barbeiros.map((b) => [b.id, b.apelido || b.nome]));
+  const clientHistory = new Map<
+    string,
+    {
+      id: string;
+      nome: string;
+      telefone_whatsapp: string;
+      origem_inicial: OrigemCliente;
+      primeiraVisitaIso: string;
+      ultimaVisitaIso: string;
+      ultimoBarbeiro: string;
+      ultimoServico: string;
+      totalVisitas: number;
+    }
+  >();
+
+  for (const h of historicoConcluidos) {
+    const cli = (Array.isArray(h.cliente) ? h.cliente[0] : h.cliente) as {
+      id: string;
+      nome: string;
+      telefone_whatsapp: string;
+      origem_inicial: OrigemCliente;
+    } | null;
+    if (!cli) continue;
+
+    const existing = clientHistory.get(cli.id);
+    if (!existing) {
+      clientHistory.set(cli.id, {
+        id: cli.id,
+        nome: cli.nome,
+        telefone_whatsapp: cli.telefone_whatsapp,
+        origem_inicial: cli.origem_inicial,
+        primeiraVisitaIso: h.inicio,
+        ultimaVisitaIso: h.inicio,
+        ultimoBarbeiro: barbNameMap.get(h.barbeiro_id) ?? "—",
+        ultimoServico: h.servico_nome_snapshot,
+        totalVisitas: 1,
+      });
+    } else {
+      existing.ultimaVisitaIso = h.inicio;
+      existing.ultimoBarbeiro = barbNameMap.get(h.barbeiro_id) ?? "—";
+      existing.ultimoServico = h.servico_nome_snapshot;
+      existing.totalVisitas += 1;
+    }
+  }
+
+  const clientesNoPeriodo = new Set(concluidosPeriodo.map((a) => a.cliente_id));
+  let novos = 0;
+  let recorrentes = 0;
+  for (const cid of clientesNoPeriodo) {
+    const hist = clientHistory.get(cid);
+    if (!hist) continue;
+    if (hist.primeiraVisitaIso >= startIso && hist.primeiraVisitaIso < endIso) {
+      novos += 1;
+    } else if (hist.primeiraVisitaIso < startIso) {
+      recorrentes += 1;
+    }
+  }
+
+  const nowMs = Date.now();
+  const limitDays = ctx.barbearia.dias_cliente_sumido;
+  const sumidos = Array.from(clientHistory.values())
+    .map((c) => {
+      const diasSemVoltar = Math.floor(
+        (nowMs - new Date(c.ultimaVisitaIso).getTime()) / 86_400_000
+      );
+      return {
+        id: c.id,
+        nome: c.nome,
+        telefone_whatsapp: c.telefone_whatsapp,
+        dias_sem_voltar: diasSemVoltar,
+        ultima_visita_em: c.ultimaVisitaIso,
+        ultimo_barbeiro: c.ultimoBarbeiro,
+        ultimo_servico: c.ultimoServico,
+        total_visitas: c.totalVisitas,
+      };
+    })
+    .filter((c) => c.dias_sem_voltar > limitDays)
+    .sort((a, b) => b.dias_sem_voltar - a.dias_sem_voltar);
+
+  // Ranking por barbeiro (somente dono!)
+  const rankingBarbeiros = isDono
+    ? barbeiros
+        .filter((b) => b.ativo || agsPeriodo.some((a) => a.barbeiro_id === b.id))
+        .map((b) => {
+          const bAgs = agsPeriodo.filter((a) => a.barbeiro_id === b.id);
+          const bConc = bAgs.filter((a) => a.status === "concluido");
+          return {
+            id: b.id,
+            nome: b.apelido || b.nome,
+            cor_agenda: b.cor_agenda,
+            atendimentos: bConc.length,
+            faltas: bAgs.filter((a) => a.status === "falta").length,
+            extras_centavos: bConc.reduce(
+              (s, a) => s + (a.valor_extras_centavos ?? 0),
+              0
+            ),
+            faturamento_centavos: bConc.reduce(
+              (s, a) => s + (a.valor_total_centavos ?? 0),
+              0
+            ),
+            comissao_centavos: bConc.reduce(
+              (s, a) => s + (a.comissao_total_centavos ?? 0),
+              0
+            ),
+          };
+        })
+        .sort((a, b) => b.faturamento_centavos - a.faturamento_centavos)
+    : null;
+
+  // Atendimentos concluídos sem origem informada (para alerta acionável no painel)
+  const semOrigemAgs = concluidosPeriodo.filter(
+    (a) => !a.origem_cliente || a.origem_cliente === "nao_informada"
+  );
+  const origensPendentes = {
+    total: semOrigemAgs.length,
+    itens: semOrigemAgs.slice(0, 8).map((a) => {
+      const cli = Array.isArray(a.cliente) ? a.cliente[0] : a.cliente;
+      return {
+        id: a.id,
+        inicio: a.inicio,
+        cliente_nome: (cli as { nome?: string } | null)?.nome ?? "Cliente",
+        servico_nome: a.servico_nome_snapshot,
+        barbeiro_nome: barbNameMap.get(a.barbeiro_id) ?? "—",
+        forma_pagamento: a.forma_pagamento ?? "pix",
+      };
+    }),
+  };
+
+  // Custos fixos proporcionais e lucro líquido real (somente dono)
+  const custosMigrationPendente =
+    isDono &&
+    Boolean(
+      custosFixosResult.error &&
+        (custosFixosResult.error.code === "42P01" ||
+          custosFixosResult.error.code === "PGRST205" ||
+          (custosFixosResult.error.message ?? "")
+            .toLowerCase()
+            .includes("custos_fixos"))
+    );
+  const custosRows =
+    isDono && !custosFixosResult.error
+      ? ((custosFixosResult.data ?? []) as { valor_mensal_centavos: number }[])
+      : [];
+  const custosTotalMensalCentavos = custosRows.reduce(
+    (s, c) => s + (c.valor_mensal_centavos ?? 0),
+    0
+  );
+  const custosCalc = calcularCustosFixosPeriodo({
+    totalMensalCentavos: custosTotalMensalCentavos,
+    inicio,
+    fim,
+    spanDays,
+  });
+  const margemBrutaCentavos = faturamentoTotal - comissaoTotal;
+  const lucroLiquidoCentavos = isDono
+    ? margemBrutaCentavos - custosCalc.centavos
+    : null;
+  const margemLiquidaPct =
+    isDono && faturamentoTotal > 0 && lucroLiquidoCentavos !== null
+      ? Math.round((lucroLiquidoCentavos / faturamentoTotal) * 100)
+      : 0;
+
+  return NextResponse.json({
+    isDono,
+    inicio,
+    fim,
+    prevInicio,
+    prevFim,
+    granularity,
+    diasClienteSumido: limitDays,
+    kpis: {
+      faturamento_total_centavos: faturamentoTotal,
+      faturamento_servicos_centavos: faturamentoServicos,
+      faturamento_extras_centavos: faturamentoExtras,
+      faturamento_anterior_centavos: faturamentoAnterior,
+      comissao_total_centavos: comissaoTotal,
+      margem_loja_centavos: Math.max(0, margemBrutaCentavos),
+      lucro_liquido_centavos: lucroLiquidoCentavos,
+      margem_liquida_pct: isDono ? margemLiquidaPct : null,
+      qtd_concluidos: concluidosPeriodo.length,
+      qtd_concluidos_anterior: prevConcluidos.length,
+      total_agendamentos_periodo: agsPeriodo.length,
+      taxa_conclusao_pct:
+        agsPeriodo.length > 0
+          ? Math.round((concluidosPeriodo.length / agsPeriodo.length) * 100)
+          : 0,
+      ticket_medio_centavos:
+        concluidosPeriodo.length > 0
+          ? Math.round(faturamentoTotal / concluidosPeriodo.length)
+          : 0,
+    },
+    custosFixos: isDono
+      ? {
+          total_mensal_centavos: custosTotalMensalCentavos,
+          periodo_centavos: custosCalc.centavos,
+          mes_cheio: custosCalc.mesCheio,
+          fator_label: custosCalc.fatorLabel,
+          qtd_ativos: custosRows.length,
+          migration_pendente: custosMigrationPendente,
+        }
+      : null,
+    perdas,
+    porOrigem,
+    porPagamento,
+    porTurno,
+    serieDiaria,
+    origensPendentes,
+    retencao: {
+      novos,
+      recorrentes,
+      sumidos_total: sumidos.length,
+      sumidos: sumidos.slice(0, 6),
+    },
+    rankingBarbeiros,
+  });
+}

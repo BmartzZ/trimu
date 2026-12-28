@@ -1,0 +1,917 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Ban,
+  CalendarX2,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  Moon,
+  Plus,
+  Trash2,
+  Utensils,
+} from "lucide-react";
+import {
+  addDaysToDateStr,
+  addMonthsToDateStr,
+  formatDateLongPt,
+  formatDateShortPt,
+  formatMonthYearPt,
+  formatTimeInTz,
+  formatWeekdayShortPt,
+  getDayOfWeekFromDateStr,
+  getMinutesOfDayInTz,
+  getMondayOfWeekStr,
+  hhmmToMinutes,
+  minutesToHHMM,
+} from "@/lib/slots";
+import { getInitials } from "@/lib/dates";
+import { STATUS_META } from "@/lib/constants";
+import { ModalEncaixe } from "@/components/agenda/ModalEncaixe";
+import { ModalBloqueio } from "@/components/agenda/ModalBloqueio";
+import { ModalCancelados } from "@/components/agenda/ModalCancelados";
+import { CalendarMonthView } from "@/components/agenda/CalendarMonthView";
+import { FechamentoSheet } from "@/components/fechamento/FechamentoSheet";
+import { DatePicker } from "@/components/ui/DatePicker";
+import type {
+  AgendamentoItem,
+  Barbeiro,
+  BloqueioAgenda,
+  HorarioBarbearia,
+  HorarioBarbeiro,
+  Servico,
+} from "@/types/database";
+
+interface AgendaPayload {
+  modo: "dia" | "semana" | "mes";
+  dataRef: string;
+  startDate: string;
+  endDate: string;
+  fusoHorario: string;
+  intervaloGradeMin: number;
+  barbeiros: Barbeiro[];
+  servicos: Servico[];
+  horariosLoja: HorarioBarbearia[];
+  horariosBarbeiros: HorarioBarbeiro[];
+  bloqueios: BloqueioAgenda[];
+  agendamentos: AgendamentoItem[];
+}
+
+export function AgendaView({
+  isDono,
+  slugBarbearia,
+  initialDate,
+  timeZone,
+}: {
+  isDono: boolean;
+  slugBarbearia: string;
+  initialDate: string;
+  timeZone: string;
+}) {
+  const [modo, setModo] = useState<"dia" | "semana" | "mes">("dia");
+  const [dataRef, setDataRef] = useState(initialDate);
+  const [barbeiroFiltro, setBarbeiroFiltro] = useState<string>("todos");
+  const [mobileBarbeiroId, setMobileBarbeiroId] = useState<string>("");
+
+  const [payload, setPayload] = useState<AgendaPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Modais / sheets
+  const [encaixeOpen, setEncaixeOpen] = useState(false);
+  const [encaixeDefaults, setEncaixeDefaults] = useState<{
+    barbeiroId: string;
+    data: string;
+    hora: string;
+  }>({ barbeiroId: "", data: initialDate, hora: "09:00" });
+
+  const [bloqueioOpen, setBloqueioOpen] = useState(false);
+  const [canceladosOpen, setCanceladosOpen] = useState(false);
+  const [selectedAg, setSelectedAg] = useState<AgendamentoItem | null>(null);
+
+  const [refreshTick, setRefreshTick] = useState(0);
+  const fetchAgenda = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const qs = new URLSearchParams({
+      modo,
+      data: dataRef,
+      barbeiroId: barbeiroFiltro,
+    });
+    fetch(`/api/agenda?${qs.toString()}`, { signal: controller.signal })
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error ?? "Erro ao carregar agenda.");
+        return json as AgendaPayload;
+      })
+      .then((json) => {
+        setPayload(json);
+        setError(null);
+        if (json.barbeiros?.length > 0) {
+          setMobileBarbeiroId((prev) =>
+            json.barbeiros.some((b: Barbeiro) => b.id === prev)
+              ? prev
+              : json.barbeiros[0].id
+          );
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : "Erro ao carregar.");
+        setLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [modo, dataRef, barbeiroFiltro, refreshTick]);
+
+  function stepDate(direction: -1 | 1) {
+    if (modo === "mes") {
+      setDataRef((prev) => addMonthsToDateStr(prev, direction));
+      return;
+    }
+    const delta = modo === "semana" ? direction * 7 : direction;
+    setDataRef((prev) => addDaysToDateStr(prev, delta, timeZone));
+  }
+
+  function openEncaixeAt(barbeiroId: string, data: string, hora: string) {
+    setEncaixeDefaults({ barbeiroId, data, hora });
+    setEncaixeOpen(true);
+  }
+
+  async function removeBloqueio(id: string) {
+    try {
+      const res = await fetch(`/api/agenda/bloqueios/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setError(json.error ?? "Não foi possível remover o bloqueio.");
+        return;
+      }
+      setError(null);
+      fetchAgenda();
+    } catch {
+      setError("Erro de conexão ao remover o bloqueio.");
+    }
+  }
+
+  const barbeirosExibidos = useMemo(() => {
+    if (!payload) return [];
+    if (!isDono || barbeiroFiltro === "todos") return payload.barbeiros;
+    return payload.barbeiros.filter((b) => b.id === barbeiroFiltro);
+  }, [payload, isDono, barbeiroFiltro]);
+
+  const barbeiroMap = useMemo(() => {
+    const m = new Map<string, Barbeiro>();
+    for (const b of payload?.barbeiros ?? []) m.set(b.id, b);
+    return m;
+  }, [payload]);
+
+  const contadores = useMemo(() => {
+    const c = { agendado: 0, concluido: 0, falta: 0, cancelado: 0 };
+    for (const a of payload?.agendamentos ?? []) {
+      c[a.status] += 1;
+    }
+    return c;
+  }, [payload]);
+
+  const agendamentosCancelados = useMemo(
+    () => (payload?.agendamentos ?? []).filter((a) => a.status === "cancelado"),
+    [payload]
+  );
+
+  // Cancelados não ocupam espaço na grade principal
+  const agendamentosAtivos = useMemo(
+    () => (payload?.agendamentos ?? []).filter((a) => a.status !== "cancelado"),
+    [payload]
+  );
+
+  // Slots de horário para a visão diária
+  const dayMeta = useMemo(() => {
+    if (!payload || modo !== "dia") return null;
+    const dow = getDayOfWeekFromDateStr(dataRef);
+    const loja = payload.horariosLoja.find((h) => h.dia_semana === dow);
+    const step = payload.intervaloGradeMin || 30;
+    const startMin = hhmmToMinutes(loja?.hora_abertura) ?? 8 * 60;
+    const endMin = hhmmToMinutes(loja?.hora_fechamento) ?? 20 * 60;
+
+    const times: number[] = [];
+    for (let m = startMin; m < endMin; m += step) {
+      times.push(m);
+    }
+
+    return { dow, loja, step, startMin, endMin, times };
+  }, [payload, modo, dataRef]);
+
+  // Dias da semana para a visão semanal
+  const weekDays = useMemo(() => {
+    if (modo !== "semana") return [];
+    const monday = getMondayOfWeekStr(dataRef, timeZone);
+    return Array.from({ length: 7 }, (_, i) => addDaysToDateStr(monday, i, timeZone));
+  }, [modo, dataRef, timeZone]);
+
+  function getCellState(barbeiroId: string, minuteOfDay: number) {
+    if (!payload || !dayMeta) {
+      return { tipo: "fechado" as const };
+    }
+    const { dow, loja, step } = dayMeta;
+    const cellEnd = minuteOfDay + step;
+
+    if (!loja?.aberto) {
+      return { tipo: "fechado" as const, label: "Loja fechada" };
+    }
+
+    const esc = payload.horariosBarbeiros.find(
+      (h) => h.barbeiro_id === barbeiroId && h.dia_semana === dow
+    );
+    if (esc && !esc.trabalha) {
+      return { tipo: "fechado" as const, label: "Folga" };
+    }
+
+    const bStart = hhmmToMinutes(esc?.hora_inicio) ?? dayMeta.startMin;
+    const bEnd = hhmmToMinutes(esc?.hora_fim) ?? dayMeta.endMin;
+    if (minuteOfDay < bStart || minuteOfDay >= bEnd) {
+      return { tipo: "fechado" as const, label: "Fora do turno" };
+    }
+
+    // Verifica apenas agendamentos ATIVOS (cancelados ficam no botão separado)
+    const agsNoSlot = agendamentosAtivos.filter((a) => {
+      if (a.barbeiro_id !== barbeiroId) return false;
+      const aIni = getMinutesOfDayInTz(a.inicio, timeZone);
+      const aFim = getMinutesOfDayInTz(a.fim, timeZone);
+      return aIni < cellEnd && aFim > minuteOfDay;
+    });
+
+    const iniciandoAqui = agsNoSlot.filter((a) => {
+      const aIni = getMinutesOfDayInTz(a.inicio, timeZone);
+      return aIni >= minuteOfDay && aIni < cellEnd;
+    });
+
+    const ocupadoAtivo = agsNoSlot.some(
+      (a) => a.status === "agendado" || a.status === "concluido"
+    );
+
+    // Pausas (Almoço / Janta)
+    const matchesRange = (ini: string | null | undefined, fim: string | null | undefined) => {
+      const s = hhmmToMinutes(ini);
+      const e = hhmmToMinutes(fim);
+      return s !== null && e !== null && minuteOfDay < e && cellEnd > s;
+    };
+
+    const isAlmoco =
+      matchesRange(loja.intervalo_inicio, loja.intervalo_fim) ||
+      matchesRange(esc?.almoco_inicio, esc?.almoco_fim);
+    const isJanta =
+      matchesRange(loja.janta_inicio, loja.janta_fim) ||
+      matchesRange(esc?.janta_inicio, esc?.janta_fim);
+
+    // Bloqueios manuais
+    const bloqueio = payload.bloqueios.find((bl) => {
+      if (bl.barbeiro_id !== null && bl.barbeiro_id !== barbeiroId) return false;
+      const s = getMinutesOfDayInTz(bl.inicio, timeZone);
+      const e = getMinutesOfDayInTz(bl.fim, timeZone);
+      return minuteOfDay < e && cellEnd > s;
+    });
+
+    return {
+      tipo: "aberto" as const,
+      iniciandoAqui,
+      ocupadoAtivo,
+      isAlmoco,
+      isJanta,
+      bloqueio,
+    };
+  }
+
+  function renderDayColumn(barb: Barbeiro) {
+    if (!dayMeta) return null;
+
+    if (!dayMeta.loja?.aberto) {
+      return (
+        <div className="rounded-xl border border-dashed border-border-subtle bg-surface-muted/30 p-6 text-center text-sm text-ink-muted">
+          Barbearia fechada neste dia.
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-1.5">
+        {dayMeta.times.map((min) => {
+          const hora = minutesToHHMM(min);
+          const state = getCellState(barb.id, min);
+
+          if (state.tipo === "fechado") {
+            return (
+              <div
+                key={hora}
+                className="bg-hatched flex min-h-11 items-center gap-3 rounded-xl border border-border-subtle/50 bg-surface-muted/25 px-3 text-xs text-ink-muted/65"
+              >
+                <span className="w-11 shrink-0 font-mono tabular-nums">{hora}</span>
+                <span>{state.label}</span>
+              </div>
+            );
+          }
+
+          if (state.iniciandoAqui.length > 0) {
+            return (
+              <div key={hora} className="space-y-1.5">
+                {state.iniciandoAqui.map((ag) => {
+                  const meta = STATUS_META[ag.status];
+                  const ini = formatTimeInTz(ag.inicio, timeZone);
+                  return (
+                    <button
+                      key={ag.id}
+                      type="button"
+                      onClick={() => setSelectedAg(ag)}
+                      title={`${meta.label} — clique para ver detalhes`}
+                      className={`group flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition hover:brightness-110 cursor-pointer ${meta.cardClass}`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="w-11 shrink-0 font-mono text-xs font-bold tabular-nums opacity-95">
+                          {ini}
+                        </span>
+                        <div className="min-w-0 leading-tight">
+                          <p className="truncate text-sm font-semibold">
+                            {ag.cliente?.nome ?? "Cliente"}
+                          </p>
+                          <p className="truncate text-[11px] opacity-75">
+                            {ag.servico_nome_snapshot}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${meta.dotColor}`}
+                        aria-label={meta.label}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          if (state.ocupadoAtivo) {
+            // Continuação de um atendimento que começou no slot anterior
+            return null;
+          }
+
+          if (state.bloqueio) {
+            return (
+              <div
+                key={hora}
+                className="bg-hatched flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/55 px-3 py-2 text-xs text-ink-muted"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="w-11 shrink-0 font-mono tabular-nums">{hora}</span>
+                  <Ban className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate font-medium">
+                    {state.bloqueio.motivo}
+                    {state.bloqueio.barbeiro_id === null ? " (loja)" : ""}
+                  </span>
+                </div>
+                {(isDono || state.bloqueio.barbeiro_id === barb.id) && (
+                  <button
+                    type="button"
+                    onClick={() => removeBloqueio(state.bloqueio!.id)}
+                    title="Remover bloqueio"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          }
+
+          if (state.isAlmoco) {
+            return (
+              <div
+                key={hora}
+                className="flex min-h-11 items-center gap-2.5 rounded-xl border border-lunch-border bg-lunch-bg px-3 text-xs text-lunch-ink"
+              >
+                <span className="w-11 shrink-0 font-mono tabular-nums">{hora}</span>
+                <Utensils className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-medium">Almoço</span>
+              </div>
+            );
+          }
+
+          if (state.isJanta) {
+            return (
+              <div
+                key={hora}
+                className="flex min-h-11 items-center gap-2.5 rounded-xl border border-dinner-border bg-dinner-bg px-3 text-xs text-dinner-ink"
+              >
+                <span className="w-11 shrink-0 font-mono tabular-nums">{hora}</span>
+                <Moon className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-medium">Janta</span>
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={hora}
+              type="button"
+              onClick={() => openEncaixeAt(barb.id, dataRef, hora)}
+              className="group flex min-h-11 w-full items-center justify-between rounded-xl border border-dashed border-border-subtle bg-input/50 px-3 text-xs text-ink-muted transition hover:border-accent/60 hover:bg-accent-soft/40 hover:text-accent-ink cursor-pointer"
+            >
+              <span className="flex items-center gap-3">
+                <span className="w-11 shrink-0 font-mono tabular-nums">{hora}</span>
+                <span>Livre</span>
+              </span>
+              <span className="inline-flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                <Plus className="h-3.5 w-3.5" />
+                Encaixe
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Cabeçalho */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Agenda</h1>
+          <p className="mt-0.5 text-sm capitalize text-ink-muted">
+            {modo === "dia"
+              ? formatDateLongPt(dataRef, timeZone)
+              : modo === "mes"
+                ? formatMonthYearPt(dataRef, timeZone)
+                : `Semana de ${formatDateShortPt(weekDays[0] ?? dataRef, timeZone)} a ${formatDateShortPt(weekDays[6] ?? dataRef, timeZone)}`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`/${slugBarbearia}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-surface-muted"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-accent" />
+            Link de agendamento
+          </a>
+          <button
+            type="button"
+            onClick={() => setCanceladosOpen(true)}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-medium transition cursor-pointer ${
+              contadores.cancelado > 0
+                ? "border-danger-border bg-danger-bg text-danger-ink hover:opacity-90"
+                : "border-border-subtle bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink"
+            }`}
+          >
+            <CalendarX2 className="h-3.5 w-3.5" />
+            Cancelados
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                contadores.cancelado > 0
+                  ? "bg-canvas/50 text-danger-ink"
+                  : "bg-surface-muted text-ink-muted"
+              }`}
+            >
+              {contadores.cancelado}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBloqueioOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            <Ban className="h-3.5 w-3.5 text-ink-muted" />
+            Bloqueio
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openEncaixeAt(
+                barbeirosExibidos[0]?.id ?? payload?.barbeiros[0]?.id ?? "",
+                dataRef,
+                "09:00"
+              )
+            }
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-accent px-4 text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Encaixe
+          </button>
+        </div>
+      </div>
+
+      {/* Controles de data e visualização */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-xl border border-border-subtle bg-input">
+            <button
+              type="button"
+              onClick={() => stepDate(-1)}
+              aria-label="Anterior"
+              className="flex h-10 w-10 items-center justify-center rounded-l-xl text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDataRef(initialDate)}
+              className="h-10 border-x border-border-subtle px-3 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+            >
+              Hoje
+            </button>
+            <button
+              type="button"
+              onClick={() => stepDate(1)}
+              aria-label="Próximo"
+              className="flex h-10 w-10 items-center justify-center rounded-r-xl text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <DatePicker
+            size="sm"
+            value={dataRef}
+            onChange={(val) => val && setDataRef(val)}
+          />
+        </div>
+
+        <div className="flex items-center gap-1 rounded-xl border border-border-subtle bg-input p-1">
+          <button
+            type="button"
+            onClick={() => setModo("dia")}
+            className={`h-8 flex-1 rounded-lg border px-3.5 text-xs font-semibold transition sm:flex-none cursor-pointer ${
+              modo === "dia"
+                ? "border-accent/35 bg-accent-soft text-accent-ink"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            Dia
+          </button>
+          <button
+            type="button"
+            onClick={() => setModo("semana")}
+            className={`h-8 flex-1 rounded-lg border px-3.5 text-xs font-semibold transition sm:flex-none cursor-pointer ${
+              modo === "semana"
+                ? "border-accent/35 bg-accent-soft text-accent-ink"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            Semana
+          </button>
+          <button
+            type="button"
+            onClick={() => setModo("mes")}
+            className={`h-8 flex-1 rounded-lg border px-3.5 text-xs font-semibold transition sm:flex-none cursor-pointer ${
+              modo === "mes"
+                ? "border-accent/35 bg-accent-soft text-accent-ink"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            Calendário
+          </button>
+        </div>
+      </div>
+
+      {/* Filtro de barbeiros (somente dono) + legenda compacta */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {isDono && (payload?.barbeiros.length ?? 0) > 1 ? (
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setBarbeiroFiltro("todos")}
+              className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+                barbeiroFiltro === "todos"
+                  ? "border-accent/50 bg-accent-soft text-accent-ink"
+                  : "border-border-subtle bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              Todos ({payload?.barbeiros.length ?? 0})
+            </button>
+            {payload?.barbeiros.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setBarbeiroFiltro(b.id)}
+                className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+                  barbeiroFiltro === b.id
+                    ? "border-accent/50 bg-accent-soft text-accent-ink"
+                    : "border-border-subtle bg-surface text-ink-muted hover:text-ink"
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: b.cor_agenda }}
+                />
+                {b.apelido || b.nome}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div />
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-info-ink" />
+            Agend. ({contadores.agendado})
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-success-ink" />
+            Concl. ({contadores.concluido})
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-danger-ink" />
+            Faltas ({contadores.falta})
+          </span>
+        </div>
+      </div>
+
+      {/* Estado de erro / carregamento */}
+      {error && (
+        <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+          {error}
+        </div>
+      )}
+
+      {loading && !payload ? (
+        <div className="flex items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface py-16 text-sm text-ink-muted">
+          <Loader2 className="h-5 w-5 animate-spin text-accent" />
+          Carregando agenda...
+        </div>
+      ) : payload && payload.barbeiros.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-8 text-center text-sm text-ink-muted">
+          Nenhum barbeiro ativo encontrado para exibir na agenda.
+        </div>
+      ) : modo === "dia" && payload ? (
+        <>
+          {/* Seletor rápido de coluna no celular */}
+          {barbeirosExibidos.length > 1 && (
+            <div className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+              {barbeirosExibidos.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setMobileBarbeiroId(b.id)}
+                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                    mobileBarbeiroId === b.id
+                      ? "border-accent bg-accent-soft text-accent-ink"
+                      : "border-border-subtle bg-surface text-ink-muted"
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: b.cor_agenda }}
+                  />
+                  {b.apelido || b.nome}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Visão mobile (1 coluna) */}
+          <div className="md:hidden">
+            {(() => {
+              const target =
+                barbeirosExibidos.find((b) => b.id === mobileBarbeiroId) ??
+                barbeirosExibidos[0];
+              if (!target) return null;
+              return (
+                <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm space-y-3">
+                  <div className="flex items-center gap-2.5 border-b border-border-subtle pb-3">
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                      style={{ backgroundColor: target.cor_agenda }}
+                    >
+                      {getInitials(target.nome)}
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-ink">
+                        {target.apelido || target.nome}
+                      </p>
+                      <p className="text-xs text-ink-muted">
+                        Toque em um horário livre para encaixe
+                      </p>
+                    </div>
+                  </div>
+                  {renderDayColumn(target)}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Visão desktop (colunas lado a lado por barbeiro) */}
+          <div
+            className={`hidden gap-4 md:grid ${
+              barbeirosExibidos.length === 1
+                ? "grid-cols-1"
+                : barbeirosExibidos.length === 2
+                  ? "grid-cols-2"
+                  : barbeirosExibidos.length === 3
+                    ? "grid-cols-3"
+                    : "grid-cols-2 xl:grid-cols-4"
+            }`}
+          >
+            {barbeirosExibidos.map((b) => {
+              const count = payload.agendamentos.filter(
+                (a) => a.barbeiro_id === b.id && a.status !== "cancelado"
+              ).length;
+              return (
+                <div
+                  key={b.id}
+                  className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: b.cor_agenda }}
+                      >
+                        {getInitials(b.nome)}
+                      </span>
+                      <p className="truncate text-sm font-bold text-ink">
+                        {b.apelido || b.nome}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
+                      {count}
+                    </span>
+                  </div>
+                  {renderDayColumn(b)}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : modo === "mes" && payload ? (
+        <CalendarMonthView
+          dataRef={dataRef}
+          todayStr={initialDate}
+          timeZone={timeZone}
+          agendamentosAtivos={agendamentosAtivos}
+          bloqueios={payload.bloqueios}
+          horariosLoja={payload.horariosLoja}
+          barbeiroMap={barbeiroMap}
+          onSelectAgendamento={(ag) => setSelectedAg(ag)}
+          onOpenDay={(dayStr) => {
+            setDataRef(dayStr);
+            setModo("dia");
+          }}
+          onQuickEncaixe={(dayStr) =>
+            openEncaixeAt(
+              barbeirosExibidos[0]?.id ?? payload.barbeiros[0]?.id ?? "",
+              dayStr,
+              "09:00"
+            )
+          }
+        />
+      ) : (
+        /* Visão semanal (7 dias) */
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+          {weekDays.map((dayStr) => {
+            const isToday = dayStr === initialDate;
+            const dayStart = dayStr;
+            const dayAgs = agendamentosAtivos.filter((a) => {
+              const localDate = new Intl.DateTimeFormat("en-CA", {
+                timeZone,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+              }).format(new Date(a.inicio));
+              return localDate === dayStart;
+            });
+
+            return (
+              <div
+                key={dayStr}
+                className={`rounded-2xl border bg-surface p-3 shadow-calm space-y-2.5 ${
+                  isToday ? "border-accent" : "border-border-subtle"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDataRef(dayStr);
+                    setModo("dia");
+                  }}
+                  className="flex w-full items-center justify-between border-b border-border-subtle pb-2 text-left cursor-pointer"
+                >
+                  <div>
+                    <p
+                      className={`text-[11px] font-semibold uppercase ${
+                        isToday ? "text-accent-ink" : "text-ink-muted"
+                      }`}
+                    >
+                      {formatWeekdayShortPt(dayStr, timeZone)}
+                    </p>
+                    <p className="text-sm font-bold tabular-nums text-ink">
+                      {formatDateShortPt(dayStr, timeZone)}
+                    </p>
+                  </div>
+                  <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
+                    {dayAgs.length}
+                  </span>
+                </button>
+
+                {dayAgs.length === 0 ? (
+                  <p className="py-4 text-center text-[11px] text-ink-muted/70">
+                    Livre
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {dayAgs.map((ag) => {
+                      const meta = STATUS_META[ag.status];
+                      const barb = barbeiroMap.get(ag.barbeiro_id);
+                      return (
+                        <button
+                          key={ag.id}
+                          type="button"
+                          onClick={() => setSelectedAg(ag)}
+                          className={`w-full rounded-lg border px-2 py-1.5 text-left text-[11px] transition hover:brightness-110 cursor-pointer ${meta.cardClass}`}
+                        >
+                          <div className="flex items-center justify-between gap-1 font-semibold tabular-nums">
+                            <span>{formatTimeInTz(ag.inicio, timeZone)}</span>
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: barb?.cor_agenda }}
+                            />
+                          </div>
+                          <p className="truncate font-medium">
+                            {ag.cliente?.nome ?? "Cliente"}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modais */}
+      {encaixeOpen && (
+        <ModalEncaixe
+          key={`${encaixeDefaults.barbeiroId}-${encaixeDefaults.data}-${encaixeDefaults.hora}`}
+          open={encaixeOpen}
+          onClose={() => setEncaixeOpen(false)}
+          onSaved={fetchAgenda}
+          isDono={isDono}
+          barbeiros={payload?.barbeiros ?? []}
+          servicos={payload?.servicos ?? []}
+          defaultBarbeiroId={encaixeDefaults.barbeiroId}
+          defaultData={encaixeDefaults.data}
+          defaultHora={encaixeDefaults.hora}
+        />
+      )}
+
+      {bloqueioOpen && (
+        <ModalBloqueio
+          key={`${dataRef}-${barbeiroFiltro}`}
+          open={bloqueioOpen}
+          onClose={() => setBloqueioOpen(false)}
+          onSaved={fetchAgenda}
+          isDono={isDono}
+          barbeiros={payload?.barbeiros ?? []}
+          defaultData={dataRef}
+          defaultBarbeiroId={
+            isDono && barbeiroFiltro !== "todos" ? barbeiroFiltro : null
+          }
+        />
+      )}
+
+      <FechamentoSheet
+        key={selectedAg?.id ?? "closed"}
+        agendamentoId={selectedAg?.id ?? null}
+        barbeiroMap={barbeiroMap}
+        timeZone={timeZone}
+        onClose={() => setSelectedAg(null)}
+        onChanged={fetchAgenda}
+      />
+
+      <ModalCancelados
+        open={canceladosOpen}
+        onClose={() => setCanceladosOpen(false)}
+        cancelados={agendamentosCancelados}
+        barbeiroMap={barbeiroMap}
+        timeZone={timeZone}
+        periodoLabel={
+          modo === "dia"
+            ? formatDateLongPt(dataRef, timeZone)
+            : modo === "mes"
+              ? formatMonthYearPt(dataRef, timeZone)
+              : `Semana de ${formatDateShortPt(weekDays[0] ?? dataRef, timeZone)} a ${formatDateShortPt(weekDays[6] ?? dataRef, timeZone)}`
+        }
+        onSelectAgendamento={(ag) => setSelectedAg(ag)}
+      />
+    </div>
+  );
+}

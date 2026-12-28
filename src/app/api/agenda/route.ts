@@ -1,0 +1,172 @@
+import { NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  addDaysToDateStr,
+  getMondayOfWeekStr,
+  getMonthCalendarDays,
+  getTodayDateStr,
+  getUtcRangeForLocalDate,
+} from "@/lib/slots";
+import type {
+  AgendamentoItem,
+  Barbeiro,
+  BloqueioAgenda,
+  HorarioBarbearia,
+  HorarioBarbeiro,
+  Servico,
+} from "@/types/database";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function GET(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const rawModo = searchParams.get("modo");
+  const modo = rawModo === "semana" ? "semana" : rawModo === "mes" ? "mes" : "dia";
+  const rawData = searchParams.get("data");
+  const dataRef =
+    rawData && DATE_RE.test(rawData)
+      ? rawData
+      : getTodayDateStr(ctx.barbearia.fuso_horario);
+
+  const isDono = ctx.perfil.papel === "dono";
+  const barbeiroFiltroParam = searchParams.get("barbeiroId");
+
+  const supabase = await createClient();
+
+  let startDate = dataRef;
+  let endDate = dataRef;
+  if (modo === "semana") {
+    startDate = getMondayOfWeekStr(dataRef, ctx.barbearia.fuso_horario);
+    endDate = addDaysToDateStr(startDate, 6, ctx.barbearia.fuso_horario);
+  } else if (modo === "mes") {
+    const grid = getMonthCalendarDays(dataRef, ctx.barbearia.fuso_horario);
+    startDate = grid.days[0];
+    endDate = grid.days[grid.days.length - 1];
+  }
+
+  const { startIso } = getUtcRangeForLocalDate(startDate, ctx.barbearia.fuso_horario);
+  const { endIso } = getUtcRangeForLocalDate(endDate, ctx.barbearia.fuso_horario);
+
+  // Barbeiro só pode ver a própria cadeira
+  let barbeiroIdsFiltro: string[] | null = null;
+  if (!isDono) {
+    if (!ctx.barbeiro) {
+      return NextResponse.json({
+        modo,
+        dataRef,
+        startDate,
+        endDate,
+        fusoHorario: ctx.barbearia.fuso_horario,
+        intervaloGradeMin: ctx.barbearia.intervalo_grade_min,
+        barbeiros: [],
+        servicos: [],
+        horariosLoja: [],
+        horariosBarbeiros: [],
+        bloqueios: [],
+        agendamentos: [],
+      });
+    }
+    barbeiroIdsFiltro = [ctx.barbeiro.id];
+  } else if (barbeiroFiltroParam && barbeiroFiltroParam !== "todos") {
+    barbeiroIdsFiltro = [barbeiroFiltroParam];
+  }
+
+  let barbQuery = supabase
+    .from("barbeiros")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .eq("ativo", true)
+    .order("ordem", { ascending: true });
+
+  if (!isDono && ctx.barbeiro) {
+    barbQuery = barbQuery.eq("id", ctx.barbeiro.id);
+  }
+
+  let agQuery = supabase
+    .from("agendamentos")
+    .select(
+      "id, barbearia_id, barbeiro_id, cliente_id, servico_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, fim, status, canal_agendamento, origem_cliente, forma_pagamento, valor_extras_centavos, valor_total_centavos, cancelado_por, cancelado_em, motivo_cancelamento, observacoes, cliente:clientes(id, nome, telefone_whatsapp)"
+    )
+    .eq("barbearia_id", ctx.barbearia.id)
+    .lt("inicio", endIso)
+    .gt("fim", startIso)
+    .order("inicio", { ascending: true });
+
+  if (barbeiroIdsFiltro) {
+    agQuery = agQuery.in("barbeiro_id", barbeiroIdsFiltro);
+  }
+
+  let horBarbQuery = supabase
+    .from("horarios_barbeiro")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id);
+
+  if (barbeiroIdsFiltro) {
+    horBarbQuery = horBarbQuery.in("barbeiro_id", barbeiroIdsFiltro);
+  }
+
+  const [
+    { data: barbeiros },
+    { data: servicos },
+    { data: horariosLoja },
+    { data: horariosBarbeiros },
+    { data: bloqueios },
+    { data: agendamentos },
+  ] = await Promise.all([
+    barbQuery,
+    supabase
+      .from("servicos")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("tipo", "servico")
+      .eq("ativo", true)
+      .order("ordem", { ascending: true }),
+    supabase
+      .from("horarios_barbearia")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id),
+    horBarbQuery,
+    supabase
+      .from("bloqueios_agenda")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .lt("inicio", endIso)
+      .gt("fim", startIso)
+      .order("inicio", { ascending: true }),
+    agQuery,
+  ]);
+
+  const bloqueiosFiltrados = ((bloqueios ?? []) as BloqueioAgenda[]).filter((bl) => {
+    if (!barbeiroIdsFiltro) return true;
+    return bl.barbeiro_id === null || barbeiroIdsFiltro.includes(bl.barbeiro_id);
+  });
+
+  const normalizedAgs: AgendamentoItem[] = (agendamentos ?? []).map((row) => {
+    const cli = Array.isArray(row.cliente) ? row.cliente[0] : row.cliente;
+    return {
+      ...(row as unknown as Omit<AgendamentoItem, "cliente">),
+      cliente: cli ?? null,
+    };
+  });
+
+  return NextResponse.json({
+    modo,
+    dataRef,
+    startDate,
+    endDate,
+    fusoHorario: ctx.barbearia.fuso_horario,
+    intervaloGradeMin: ctx.barbearia.intervalo_grade_min,
+    barbeiros: (barbeiros ?? []) as Barbeiro[],
+    servicos: (servicos ?? []) as Servico[],
+    horariosLoja: (horariosLoja ?? []) as HorarioBarbearia[],
+    horariosBarbeiros: (horariosBarbeiros ?? []) as HorarioBarbeiro[],
+    bloqueios: bloqueiosFiltrados,
+    agendamentos: normalizedAgs,
+  });
+}

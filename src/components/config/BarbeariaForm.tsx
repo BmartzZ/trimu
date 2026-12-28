@@ -1,0 +1,587 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Check, ExternalLink, ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { formatPhoneBR } from "@/lib/phone";
+import { slugify } from "@/lib/dates";
+import { CANAIS_LINKS_RASTREIO } from "@/lib/constants";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { CanalLogo } from "@/components/ui/CanalLogo";
+import { Select } from "@/components/ui/Select";
+import { TrimuLogo } from "@/components/ui/TrimuLogo";
+import type { Barbearia } from "@/types/database";
+
+export function BarbeariaForm({
+  barbearia,
+  appUrl,
+}: {
+  barbearia: Barbearia;
+  appUrl: string;
+}) {
+  const router = useRouter();
+  const [nome, setNome] = useState(barbearia.nome);
+  const [slug, setSlug] = useState(barbearia.slug);
+  const [telefone, setTelefone] = useState(formatPhoneBR(barbearia.telefone_whatsapp));
+  const [endereco, setEndereco] = useState(barbearia.endereco ?? "");
+  const [intervaloGrade, setIntervaloGrade] = useState(
+    String(barbearia.intervalo_grade_min)
+  );
+  const [antecedenciaMin, setAntecedenciaMin] = useState(
+    String(barbearia.antecedencia_minima_min)
+  );
+  const [antecedenciaMax, setAntecedenciaMax] = useState(
+    String(barbearia.antecedencia_maxima_dias)
+  );
+  const [diasSumido, setDiasSumido] = useState(String(barbearia.dias_cliente_sumido));
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [confirmSlugChange, setConfirmSlugChange] = useState(false);
+  const slugChanged = slug.trim() !== barbearia.slug;
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(barbearia.logo_url);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
+  const linkPublico = `${appUrl.replace(/\/$/, "")}/${slug}`;
+
+  async function optimizeLogoImage(file: File): Promise<File> {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      throw new Error("Use apenas imagens PNG, JPG ou WebP.");
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error("Escolha uma imagem original menor que 5 MB.");
+    }
+
+    const bitmap = await createImageBitmap(file);
+    try {
+      const size = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Não foi possível processar a imagem.");
+
+      // Corte central quadrado (cover) em 256×256 para manter proporção limpa
+      const minSide = Math.min(bitmap.width, bitmap.height);
+      const sx = (bitmap.width - minSide) / 2;
+      const sy = (bitmap.height - minSide) / 2;
+      ctx.drawImage(bitmap, sx, sy, minSide, minSide, 0, 0, size, size);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/webp", 0.85)
+      );
+      if (!blob) throw new Error("Falha ao compactar imagem.");
+      return new File([blob], "logo.webp", { type: "image/webp" });
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const rawFile = e.target.files?.[0];
+    e.target.value = "";
+    if (!rawFile) return;
+
+    setLogoError(null);
+    setLogoBusy(true);
+    try {
+      const optimized = await optimizeLogoImage(rawFile);
+      const fd = new FormData();
+      fd.append("file", optimized);
+      const res = await fetch("/api/config/logo", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) {
+        setLogoError(json.error ?? "Não foi possível enviar a logo.");
+        return;
+      }
+      setLogoUrl(json.logo_url as string);
+      router.refresh();
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : "Erro ao enviar.");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  async function handleLogoRemove() {
+    setLogoError(null);
+    setLogoBusy(true);
+    try {
+      const res = await fetch("/api/config/logo", { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok) {
+        setLogoError(json.error ?? "Não foi possível remover a logo.");
+        return;
+      }
+      setLogoUrl(null);
+      router.refresh();
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : "Erro ao remover.");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (slugChanged && !confirmSlugChange) {
+      setError(
+        "Confirme que entendeu o impacto de alterar o endereço (slug) antes de salvar."
+      );
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+
+    try {
+      const res = await fetch("/api/config/barbearia", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome,
+          slug,
+          telefone_whatsapp: telefone || null,
+          endereco: endereco || null,
+          intervalo_grade_min: Number(intervaloGrade),
+          antecedencia_minima_min: Number(antecedenciaMin),
+          antecedencia_maxima_dias: Number(antecedenciaMax),
+          dias_cliente_sumido: Number(diasSumido),
+        }),
+      });
+
+      const payload = await res.json();
+      if (!res.ok) {
+        setError(payload.error ?? "Não foi possível salvar.");
+        return;
+      }
+
+      setSaved(true);
+      setConfirmSlugChange(false);
+      router.refresh();
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Logo da barbearia */}
+      <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-ink">
+              Logo da barbearia
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Substitui apenas o ícone do topo para você, seus barbeiros e o link de agendamento.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              logoUrl
+                ? "border-success-border bg-success-bg text-success-ink"
+                : "border-border-subtle bg-surface-muted text-ink-muted"
+            }`}
+          >
+            {logoUrl ? "Logo própria ativa" : "Usando logo Trimu"}
+          </span>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={handleLogoUpload}
+          className="hidden"
+        />
+
+        <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+          {/* Área principal de envio */}
+          <div className="flex flex-col gap-4 rounded-xl border border-dashed border-border-subtle bg-canvas/60 p-4 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              disabled={logoBusy}
+              onClick={() => fileInputRef.current?.click()}
+              title="Clique para enviar uma imagem"
+              className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl transition hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            >
+              <TrimuLogo
+                size={64}
+                subtitle={nome || barbearia.nome}
+                logoUrl={logoUrl}
+              />
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100">
+                <ImagePlus className="h-5 w-5 text-white" />
+              </span>
+            </button>
+
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={logoBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                >
+                  {logoBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-4 w-4" />
+                  )}
+                  {logoUrl ? "Trocar imagem" : "Escolher imagem"}
+                </button>
+                {logoUrl && (
+                  <button
+                    type="button"
+                    disabled={logoBusy}
+                    onClick={handleLogoRemove}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-bg hover:text-danger-ink disabled:opacity-60 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Voltar p/ Trimu
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                PNG, JPG ou WebP · ajustada automaticamente para{" "}
+                <strong className="font-medium text-ink">256×256 px (até 500 KB)</strong>.
+              </p>
+            </div>
+          </div>
+
+          {/* Prévia real de como fica no menu */}
+          <div className="flex flex-col justify-center rounded-xl border border-border-subtle bg-input px-4 py-3.5 space-y-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+              Prévia no topo do menu
+            </span>
+            <TrimuLogo
+              size={36}
+              showWordmark
+              subtitle={nome || barbearia.nome}
+              logoUrl={logoUrl}
+            />
+          </div>
+        </div>
+
+        {logoError && (
+          <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink">
+            {logoError}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm space-y-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Link de agendamento
+          </p>
+          <div className="mt-2.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex-1 truncate rounded-xl bg-canvas px-3.5 py-2.5 font-mono text-sm text-ink">
+              {linkPublico}
+            </p>
+            <div className="flex items-center gap-2">
+              <a
+                href={`/${slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-sm font-medium text-ink transition hover:bg-surface-muted"
+              >
+                <ExternalLink className="h-4 w-4 text-accent" />
+                Abrir
+              </a>
+              <CopyLinkButton value={linkPublico} />
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-border-subtle/80 pt-4 space-y-3">
+          <div>
+            <p className="text-xs font-semibold text-ink">
+              Links com rastreio automático de origem
+            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Cole cada link no canal certo. Quem agendar por eles já entra classificado no{" "}
+              <strong>Painel de Controle</strong> sem ninguém precisar lembrar de marcar.
+            </p>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {CANAIS_LINKS_RASTREIO.map((canal) => {
+              const canalUrl = `${linkPublico}?origem=${canal.param}`;
+              return (
+                <div
+                  key={canal.param}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/65 p-3 transition hover:border-border-strong"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <CanalLogo canal={canal.param} size={38} />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-ink">
+                          {canal.label}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-1.5 py-[1px] font-mono text-[10px] font-medium ${canal.badgeClass}`}
+                        >
+                          ?origem={canal.param}
+                        </span>
+                      </div>
+                      <p className="truncate text-[11px] text-ink-muted">
+                        {canal.ondeUsar}
+                      </p>
+                    </div>
+                  </div>
+                  <CopyLinkButton value={canalUrl} label="Copiar" />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-5 rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:p-6"
+      >
+        {error && (
+          <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-ink">
+            {error}
+          </div>
+        )}
+        {saved && (
+          <div className="flex items-center gap-2 rounded-xl border border-success-border bg-success-bg px-3.5 py-2.5 text-sm text-success-ink">
+            <Check className="h-4 w-4" />
+            Dados da barbearia salvos com sucesso.
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="nome" className="block text-sm font-medium text-ink">
+              Nome da barbearia
+            </label>
+            <input
+              id="nome"
+              required
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="slug" className="block text-sm font-medium text-ink">
+              Endereço (slug)
+            </label>
+            <input
+              id="slug"
+              required
+              value={slug}
+              onChange={(e) => {
+                setSlug(slugify(e.target.value));
+                setConfirmSlugChange(false);
+              }}
+              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 font-mono text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            />
+            {slugChanged && (
+              <div className="mt-2 rounded-xl border border-warning-border bg-warning-bg/75 p-3 text-xs text-warning-ink space-y-2">
+                <p className="flex items-start gap-2 leading-relaxed">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Atenção: trocar de{" "}
+                    <strong className="font-mono">/{barbearia.slug}</strong> para{" "}
+                    <strong className="font-mono">/{slug || "..."}</strong> vai
+                    quebrar todos os links já divulgados no Instagram, Google e
+                    anúncios.
+                  </span>
+                </p>
+                <label className="flex items-center gap-2 cursor-pointer font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={confirmSlugChange}
+                    onChange={(e) => setConfirmSlugChange(e.target.checked)}
+                    className="h-4 w-4 rounded accent-accent"
+                  />
+                  Entendi, vou atualizar os links divulgados depois.
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="telefone" className="block text-sm font-medium text-ink">
+              WhatsApp da loja
+            </label>
+            <input
+              id="telefone"
+              type="tel"
+              value={telefone}
+              onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
+              placeholder="(11) 99999-9999"
+              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="endereco" className="block text-sm font-medium text-ink">
+              Endereço físico
+            </label>
+            <input
+              id="endereco"
+              value={endereco}
+              onChange={(e) => setEndereco(e.target.value)}
+              placeholder="Rua, número e bairro"
+              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            />
+          </div>
+        </div>
+
+        <hr className="border-border-subtle" />
+
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-ink">
+              Regras da agenda e de retorno
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Esses 4 ajustes definem como os horários aparecem no link do cliente e quando alguém entra como &ldquo;sumido&rdquo; no painel.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/70 p-4">
+              <label htmlFor="intervalo" className="block text-sm font-medium text-ink">
+                De quanto em quanto tempo mostrar horários
+              </label>
+              <Select
+                id="intervalo"
+                value={intervaloGrade}
+                onChange={setIntervaloGrade}
+                options={[
+                  { value: "15", label: "A cada 15 minutos", subtitle: "Grade bem detalhada" },
+                  { value: "20", label: "A cada 20 minutos" },
+                  { value: "30", label: "A cada 30 minutos", subtitle: "Recomendado" },
+                  { value: "45", label: "A cada 45 minutos" },
+                  { value: "60", label: "A cada 1 hora" },
+                ]}
+              />
+              <p className="text-xs leading-relaxed text-ink-muted">
+                {(() => {
+                  const step = Number(intervaloGrade) || 30;
+                  const fmt = (m: number) =>
+                    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+                  return `No link do cliente, os horários aparecem como ${fmt(540)}, ${fmt(540 + step)}, ${fmt(540 + step * 2)}…`;
+                })()}
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/70 p-4">
+              <label htmlFor="antMin" className="block text-sm font-medium text-ink">
+                Antecedência mínima para agendar
+              </label>
+              <div className="flex h-11 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
+                <input
+                  id="antMin"
+                  type="number"
+                  min={0}
+                  max={1440}
+                  value={antecedenciaMin}
+                  onChange={(e) => setAntecedenciaMin(e.target.value)}
+                  className="h-full w-full bg-transparent px-3.5 text-sm tabular-nums text-ink focus:outline-none"
+                />
+                <span className="border-l border-border-subtle bg-surface-muted px-3 text-xs font-medium text-ink-muted select-none">
+                  minutos
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                {(() => {
+                  const min = Math.max(0, Number(antecedenciaMin) || 0);
+                  if (min === 0) {
+                    return "Sem trava: o cliente pode agendar para o próximo horário livre imediato.";
+                  }
+                  const total = 14 * 60 + min;
+                  const h = Math.floor(total / 60) % 24;
+                  const m = total % 60;
+                  const proxDia = total >= 24 * 60 ? " do dia seguinte" : "";
+                  return `Evita agendamento em cima da hora. Ex.: se agora são 14:00, o cliente só vê vagas a partir de ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}${proxDia}.`;
+                })()}
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/70 p-4">
+              <label htmlFor="antMax" className="block text-sm font-medium text-ink">
+                Até quantos dias à frente o cliente pode marcar
+              </label>
+              <div className="flex h-11 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
+                <input
+                  id="antMax"
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={antecedenciaMax}
+                  onChange={(e) => setAntecedenciaMax(e.target.value)}
+                  className="h-full w-full bg-transparent px-3.5 text-sm tabular-nums text-ink focus:outline-none"
+                />
+                <span className="border-l border-border-subtle bg-surface-muted px-3 text-xs font-medium text-ink-muted select-none">
+                  dias
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                Controla quantos dias aparecem no calendário do link. Ex.:{" "}
+                <strong className="font-medium text-ink">
+                  {Math.max(1, Number(antecedenciaMax) || 30)} dias
+                </strong>{" "}
+                evita que marquem muito longe e esqueçam.
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/70 p-4">
+              <label htmlFor="sumido" className="block text-sm font-medium text-ink">
+                Considerar cliente &ldquo;sumido&rdquo; após
+              </label>
+              <div className="flex h-11 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
+                <input
+                  id="sumido"
+                  type="number"
+                  min={7}
+                  max={365}
+                  value={diasSumido}
+                  onChange={(e) => setDiasSumido(e.target.value)}
+                  className="h-full w-full bg-transparent px-3.5 text-sm tabular-nums text-ink focus:outline-none"
+                />
+                <span className="border-l border-border-subtle bg-surface-muted px-3 text-xs font-medium text-ink-muted select-none">
+                  dias
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                Se o cliente não voltar há mais de{" "}
+                <strong className="font-medium text-ink">
+                  {Math.max(7, Number(diasSumido) || 30)} dias
+                </strong>
+                , ele aparece na lista de resgate do <strong>Painel de Controle</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+          >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Salvar alterações
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

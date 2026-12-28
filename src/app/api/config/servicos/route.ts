@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { servicoSchema } from "@/lib/validation/schemas";
+
+export async function POST(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  if (ctx.perfil.papel !== "dono") {
+    return NextResponse.json({ error: "Acesso restrito ao dono." }, { status: 403 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+  }
+
+  const parsed = servicoSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Verifique os dados do serviço." },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  const supabase = await createClient();
+
+  const { count } = await supabase
+    .from("servicos")
+    .select("id", { count: "exact", head: true })
+    .eq("barbearia_id", ctx.barbearia.id);
+
+  const { data: servico, error } = await supabase
+    .from("servicos")
+    .insert({
+      barbearia_id: ctx.barbearia.id,
+      nome: d.nome,
+      descricao: d.descricao || null,
+      tipo: d.tipo,
+      duracao_min: d.duracao_min,
+      preco_centavos: d.preco_centavos,
+      disponivel_online: d.tipo === "servico" ? d.disponivel_online : false,
+      ordem: (count ?? 0) + 1,
+      ativo: true,
+    })
+    .select("*")
+    .single();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ servico }, { status: 201 });
+}
