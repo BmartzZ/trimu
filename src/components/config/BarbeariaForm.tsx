@@ -7,6 +7,7 @@ import { formatPhoneBR } from "@/lib/phone";
 import { slugify } from "@/lib/dates";
 import { CANAIS_LINKS_RASTREIO } from "@/lib/constants";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { GuiaTransicaoAgenda } from "@/components/clientes/GuiaTransicaoAgenda";
 import { CanalLogo } from "@/components/ui/CanalLogo";
 import { Select } from "@/components/ui/Select";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
@@ -357,6 +358,8 @@ export function BarbeariaForm({
           </div>
         </div>
       </div>
+
+      <GuiaTransicaoAgenda showClientesLink compact />
 
       <form
         onSubmit={handleSubmit}

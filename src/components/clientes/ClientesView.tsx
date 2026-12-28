@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Pencil,
   Search,
+  Upload,
   Users,
   X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/constants";
 import { formatDateShortPt, formatTimeInTz } from "@/lib/slots";
 import { Select } from "@/components/ui/Select";
+import { ModalImportarClientes } from "@/components/clientes/ModalImportarClientes";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
   FormaPagamento,
@@ -108,6 +110,7 @@ export function ClientesView({
 
   // Modal de edição e histórico
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,11 +149,21 @@ export function ClientesView({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Clientes</h1>
-        <p className="mt-0.5 text-sm text-ink-muted">
-          Filtre por origem (ex.: Anúncios / Ads), edite cadastros, veja o histórico e resgate sumidos em 1 toque.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Clientes</h1>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            Filtre por origem (ex.: Anúncios / Ads), edite cadastros, veja o histórico e resgate sumidos em 1 toque.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setImportOpen(true)}
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-accent/45 bg-accent-soft px-4 text-xs font-bold text-accent-ink shadow-calm transition hover:bg-accent hover:text-on-accent cursor-pointer"
+        >
+          <Upload className="h-4 w-4" />
+          Importar clientes
+        </button>
       </div>
 
       {/* Busca + filtros */}
@@ -350,6 +363,14 @@ export function ClientesView({
           clienteId={selectedId}
           onClose={() => setSelectedId(null)}
           onSaved={() => setRefreshTick((t) => t + 1)}
+        />
+      )}
+
+      {importOpen && (
+        <ModalImportarClientes
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImported={() => setRefreshTick((t) => t + 1)}
         />
       )}
     </div>
