@@ -196,17 +196,19 @@ export async function PATCH() {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
 
+  const nowIso = new Date().toISOString();
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("notificacoes")
-    .update({ lida: true, lida_em: new Date().toISOString() })
+    .update({ lida: true, lida_em: nowIso })
     .eq("barbearia_id", ctx.barbearia.id)
     .eq("perfil_id", ctx.userId)
-    .eq("lida", false);
+    .eq("lida", false)
+    .select("id");
 
   if (error) {
     if (isMissingNotificationsSchema(error)) {
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, lida_em: nowIso, updated: 0 });
     }
     return NextResponse.json(
       { error: "Não foi possível marcar notificações como lidas." },
@@ -214,5 +216,9 @@ export async function PATCH() {
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({
+    ok: true,
+    lida_em: nowIso,
+    updated: (data ?? []).length,
+  });
 }

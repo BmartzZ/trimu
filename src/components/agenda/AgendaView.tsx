@@ -65,12 +65,14 @@ export function AgendaView({
   slugBarbearia,
   initialDate,
   initialOpenCancelados = false,
+  initialAgendamentoId = null,
   timeZone,
 }: {
   isDono: boolean;
   slugBarbearia: string;
   initialDate: string;
   initialOpenCancelados?: boolean;
+  initialAgendamentoId?: string | null;
   timeZone: string;
 }) {
   const [modo, setModo] = useState<"dia" | "semana" | "mes">("dia");
@@ -93,6 +95,9 @@ export function AgendaView({
   const [bloqueioOpen, setBloqueioOpen] = useState(false);
   const [canceladosOpen, setCanceladosOpen] = useState(initialOpenCancelados);
   const [selectedAg, setSelectedAg] = useState<AgendamentoItem | null>(null);
+  const [openedAgId, setOpenedAgId] = useState<string | null>(
+    initialAgendamentoId
+  );
 
   const [refreshTick, setRefreshTick] = useState(0);
   const fetchAgenda = useCallback(() => {
@@ -893,11 +898,14 @@ export function AgendaView({
       )}
 
       <FechamentoSheet
-        key={selectedAg?.id ?? "closed"}
-        agendamentoId={selectedAg?.id ?? null}
+        key={selectedAg?.id ?? openedAgId ?? "closed"}
+        agendamentoId={selectedAg?.id ?? openedAgId ?? null}
         barbeiroMap={barbeiroMap}
         timeZone={timeZone}
-        onClose={() => setSelectedAg(null)}
+        onClose={() => {
+          setSelectedAg(null);
+          setOpenedAgId(null);
+        }}
         onChanged={fetchAgenda}
       />
 

@@ -94,6 +94,9 @@ export function AppShell({
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifMigrationPending, setNotifMigrationPending] = useState(false);
   const lastFetchRef = useRef(0);
+  // Evita que um GET em voo sobrescreva uma marcação de leitura recém-feita
+  const pendingReadMapRef = useRef<Map<string, boolean>>(new Map());
+  const pendingReadAllRef = useRef(false);
 
   useEscapeKey(mobileMenuOpen, () => setMobileMenuOpen(false));
 
@@ -106,9 +109,49 @@ export function AppShell({
       const res = await fetch("/api/notificacoes", { cache: "no-store" });
       if (!res.ok) return;
       const json = await res.json();
-      setNotificacoes((json.notificacoes ?? []) as NotificacaoItem[]);
+      const rawList = (json.notificacoes ?? []) as NotificacaoItem[];
+
+      const pendingMap = pendingReadMapRef.current;
+      const mergedList = rawList.map((n) => {
+        if (pendingReadAllRef.current && !n.lida) {
+          return { ...n, lida: true, lida_em: n.lida_em ?? new Date().toISOString() };
+        }
+        if (pendingMap.has(n.id)) {
+          const desired = pendingMap.get(n.id)!;
+          return {
+            ...n,
+            lida: desired,
+            lida_em: desired ? (n.lida_em ?? new Date().toISOString()) : null,
+          };
+        }
+        return n;
+      });
+
+      let agendaUnread = 0;
+      let comissoesUnread = 0;
+      for (const n of mergedList) {
+        if (!n.lida) {
+          if (n.area === "agenda") agendaUnread += 1;
+          else if (n.area === "comissoes") comissoesUnread += 1;
+        }
+      }
+
+      const apiCounts = (json.counts ?? {
+        total: 0,
+        agenda: 0,
+        comissoes: 0,
+      }) as NotifCounts;
+      const hasPending = pendingReadAllRef.current || pendingMap.size > 0;
+
+      setNotificacoes(mergedList);
       setNotifCounts(
-        (json.counts ?? { total: 0, agenda: 0, comissoes: 0 }) as NotifCounts
+        hasPending
+          ? {
+              total: agendaUnread + comissoesUnread,
+              agenda: agendaUnread,
+              comissoes: comissoesUnread,
+            }
+          : apiCounts
       );
       setNotifMigrationPending(Boolean(json.migrationPendente));
     } catch {
@@ -147,37 +190,82 @@ export function AppShell({
     };
   }, [fetchNotificacoes]);
 
-  async function handleMarkRead(id: string) {
-    // Atualiza localmente na hora (resposta instantânea no toque!)
-    const alvo = notificacoes.find((n) => n.id === id);
-    if (alvo && !alvo.lida) {
-      setNotificacoes((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, lida: true } : n))
-      );
-      setNotifCounts((prev) => ({
-        total: Math.max(0, prev.total - 1),
-        agenda:
-          alvo.area === "agenda" ? Math.max(0, prev.agenda - 1) : prev.agenda,
-        comissoes:
-          alvo.area === "comissoes"
-            ? Math.max(0, prev.comissoes - 1)
-            : prev.comissoes,
-      }));
+  function computeCounts(list: NotificacaoItem[]): NotifCounts {
+    let agenda = 0;
+    let comissoes = 0;
+    for (const n of list) {
+      if (!n.lida) {
+        if (n.area === "agenda") agenda += 1;
+        else if (n.area === "comissoes") comissoes += 1;
+      }
     }
+    return { total: agenda + comissoes, agenda, comissoes };
+  }
+
+  async function handleSetRead(id: string, lida: boolean) {
+    const nowIso = lida ? new Date().toISOString() : null;
+    pendingReadMapRef.current.set(id, lida);
+
+    setNotificacoes((prev) => {
+      const next = prev.map((n) =>
+        n.id === id ? { ...n, lida, lida_em: nowIso } : n
+      );
+      setNotifCounts(computeCounts(next));
+      return next;
+    });
+
     try {
-      await fetch(`/api/notificacoes/${id}`, { method: "PATCH" });
+      const res = await fetch(`/api/notificacoes/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lida }),
+        keepalive: true,
+      });
+      if (!res.ok) {
+        pendingReadMapRef.current.delete(id);
+        void fetchNotificacoes(true, false);
+        return;
+      }
+      const json = await res.json().catch(() => null);
+      pendingReadMapRef.current.delete(id);
+      if (json?.notificacao) {
+        setNotificacoes((prev) =>
+          prev.map((n) =>
+            n.id === id
+              ? {
+                  ...n,
+                  lida: Boolean(json.notificacao.lida),
+                  lida_em: json.notificacao.lida_em ?? null,
+                }
+              : n
+          )
+        );
+      }
     } catch {
-      void fetchNotificacoes(true);
+      pendingReadMapRef.current.delete(id);
+      void fetchNotificacoes(true, false);
     }
   }
 
   async function handleMarkAllRead() {
-    setNotificacoes((prev) => prev.map((n) => ({ ...n, lida: true })));
+    const nowIso = new Date().toISOString();
+    pendingReadAllRef.current = true;
+    setNotificacoes((prev) =>
+      prev.map((n) => ({ ...n, lida: true, lida_em: n.lida_em ?? nowIso }))
+    );
     setNotifCounts({ total: 0, agenda: 0, comissoes: 0 });
     try {
-      await fetch("/api/notificacoes", { method: "PATCH" });
+      const res = await fetch("/api/notificacoes", {
+        method: "PATCH",
+        keepalive: true,
+      });
+      pendingReadAllRef.current = false;
+      if (!res.ok) {
+        void fetchNotificacoes(true, false);
+      }
     } catch {
-      void fetchNotificacoes(true);
+      pendingReadAllRef.current = false;
+      void fetchNotificacoes(true, false);
     }
   }
 
@@ -770,7 +858,7 @@ export function AppShell({
         unreadTotal={notifCounts.total}
         loading={notifLoading}
         migrationPendente={notifMigrationPending}
-        onMarkRead={handleMarkRead}
+        onToggleRead={handleSetRead}
         onMarkAllRead={handleMarkAllRead}
       />
     </div>

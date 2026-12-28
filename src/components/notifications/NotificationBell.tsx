@@ -10,7 +10,9 @@ import {
   CalendarX2,
   Check,
   CheckCheck,
+  Eye,
   Loader2,
+  RotateCcw,
   Wallet,
   X,
 } from "lucide-react";
@@ -23,7 +25,19 @@ type FilterTab = "todas" | "nao_lidas" | "agenda" | "comissoes";
 function getCtaLabel(n: NotificacaoItem): string {
   if (n.tipo === "cancelamento") return "Ver cancelados";
   if (n.tipo === "lembrete_comissao") return "Abrir comissões";
-  return "Ver na agenda";
+  return n.agendamento_id ? "Abrir atendimento" : "Ver na agenda";
+}
+
+function getTargetHref(n: NotificacaoItem): string {
+  if (
+    n.tipo === "novo_agendamento" &&
+    n.agendamento_id &&
+    !n.href.includes("agendamento=")
+  ) {
+    const sep = n.href.includes("?") ? "&" : "?";
+    return `${n.href}${sep}agendamento=${encodeURIComponent(n.agendamento_id)}`;
+  }
+  return n.href;
 }
 
 export function NotificationBell({
@@ -85,7 +99,7 @@ export function NotificationPanel({
   unreadTotal,
   loading,
   migrationPendente,
-  onMarkRead,
+  onToggleRead,
   onMarkAllRead,
 }: {
   open: boolean;
@@ -94,7 +108,7 @@ export function NotificationPanel({
   unreadTotal: number;
   loading: boolean;
   migrationPendente: boolean;
-  onMarkRead: (id: string) => void;
+  onToggleRead: (id: string, lida: boolean) => void;
   onMarkAllRead: () => void;
 }) {
   const router = useRouter();
@@ -169,9 +183,9 @@ export function NotificationPanel({
   }
 
   function handleOpenNotif(n: NotificacaoItem) {
-    if (!n.lida) onMarkRead(n.id);
+    if (!n.lida) onToggleRead(n.id, true);
     onClose();
-    router.push(n.href);
+    router.push(getTargetHref(n));
   }
 
   const portalPanel =
@@ -356,15 +370,27 @@ export function NotificationPanel({
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <p
-                              className={`text-[13px] leading-snug ${
-                                n.lida
-                                  ? "font-semibold text-ink-soft"
-                                  : "font-bold text-ink"
-                              }`}
-                            >
-                              {n.titulo}
-                            </p>
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <p
+                                className={`text-[13px] leading-snug ${
+                                  n.lida
+                                    ? "font-semibold text-ink-soft"
+                                    : "font-bold text-ink"
+                                }`}
+                              >
+                                {n.titulo}
+                              </p>
+                              {!n.lida ? (
+                                <span className="inline-flex items-center rounded-full bg-[#e5484d]/15 px-1.5 py-[1px] text-[9px] font-bold uppercase tracking-wide text-notif-ink">
+                                  Nova
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface-muted/70 px-1.5 py-[1px] text-[9px] font-medium text-ink-muted">
+                                  <Eye className="h-2.5 w-2.5" />
+                                  Visualizada
+                                </span>
+                              )}
+                            </div>
                             <span className="shrink-0 pt-0.5 text-[10px] font-medium tabular-nums text-ink-muted">
                               {formatRelativeTimePt(n.created_at)}
                             </span>
@@ -374,26 +400,46 @@ export function NotificationPanel({
                             {n.mensagem}
                           </p>
 
-                          <span className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-semibold text-accent-ink">
-                            {getCtaLabel(n)}
-                            <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                          </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-ink">
+                              {getCtaLabel(n)}
+                              <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                            </span>
+                            {n.lida && n.lida_em && (
+                              <span className="text-[10px] tabular-nums text-ink-muted/80">
+                                Vista {formatRelativeTimePt(n.lida_em)}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </button>
 
-                      {/* Ação rápida: marcar só esta como lida */}
-                      {!n.lida && (
+                      {/* Ação rápida: marcar como visualizada ou voltar para não lida */}
+                      {!n.lida ? (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onMarkRead(n.id);
+                            onToggleRead(n.id, true);
                           }}
-                          title="Marcar como lida"
-                          aria-label="Marcar como lida"
+                          title="Marcar como visualizada"
+                          aria-label="Marcar como visualizada"
                           className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-input text-ink-muted transition hover:border-success-border hover:bg-success-bg hover:text-success-ink active:scale-95 cursor-pointer"
                         >
                           <Check className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleRead(n.id, false);
+                          }}
+                          title="Marcar como não lida"
+                          aria-label="Marcar como não lida"
+                          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-transparent text-ink-muted/60 opacity-100 transition hover:border-border-subtle hover:bg-input hover:text-ink active:scale-95 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
