@@ -17,6 +17,7 @@ import {
   Receipt,
   Scissors,
   Settings,
+  User,
   Users,
   Wallet,
   X,
@@ -53,6 +54,7 @@ interface AppShellProps {
   nomeBarbearia: string;
   slugBarbearia: string;
   logoUrl?: string | null;
+  avatarUrl?: string | null;
 }
 
 interface NavItem {
@@ -82,6 +84,7 @@ export function AppShell({
   nomeBarbearia,
   slugBarbearia,
   logoUrl,
+  avatarUrl,
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -583,24 +586,43 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Perfil + Sair */}
-          <div className="flex items-center gap-2.5 rounded-xl bg-canvas/45 px-2.5 py-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/35 bg-accent-soft text-[11px] font-bold text-accent-ink">
-              {getInitials(nomeUsuario)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-ink">
-                {nomeUsuario}
-              </p>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <span className="rounded bg-accent-soft px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-wider text-accent-ink">
-                  {isDono ? "Dono" : "Barbeiro"}
-                </span>
-                <span className="truncate text-[10px] text-ink-muted">
-                  {emailUsuario}
-                </span>
+          {/* Perfil (clicável -> /app/conta) + Sair */}
+          <div className="flex items-center gap-1.5 rounded-xl bg-canvas/45 px-2 py-1.5">
+            <Link
+              href="/app/conta"
+              title="Abrir Minha conta"
+              className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 transition ${
+                pathname === "/app/conta"
+                  ? "bg-accent-soft/80"
+                  : "hover:bg-surface-muted/60"
+              }`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-accent/35 bg-accent-soft text-[11px] font-bold text-accent-ink">
+                {avatarUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={avatarUrl}
+                    alt={nomeUsuario}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  getInitials(nomeUsuario)
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-ink">
+                  {nomeUsuario}
+                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <span className="rounded bg-accent-soft px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-wider text-accent-ink">
+                    {isDono ? "Dono" : "Barbeiro"}
+                  </span>
+                  <span className="truncate text-[10px] text-ink-muted">
+                    {emailUsuario}
+                  </span>
+                </div>
               </div>
-            </div>
+            </Link>
             <button
               type="button"
               onClick={handleLogout}
@@ -638,6 +660,27 @@ export function AppShell({
             }}
           />
           <ThemeToggle compact />
+          <Link
+            href="/app/conta"
+            aria-label="Minha conta"
+            title="Minha conta"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[11px] font-bold transition active:scale-95 ${
+              pathname === "/app/conta"
+                ? "border-accent bg-accent text-on-accent"
+                : "border-accent/40 bg-accent-soft text-accent-ink"
+            }`}
+          >
+            {avatarUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={avatarUrl}
+                alt={nomeUsuario}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              getInitials(nomeUsuario)
+            )}
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
@@ -750,6 +793,18 @@ export function AppShell({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                href="/app/conta"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`col-span-2 flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-semibold active:scale-[0.98] transition-transform ${
+                  pathname === "/app/conta"
+                    ? "border-accent/40 bg-accent-soft text-accent-ink"
+                    : "border-border-subtle bg-canvas/70 text-ink"
+                }`}
+              >
+                <User className="h-4 w-4 text-accent" />
+                Minha conta
+              </Link>
               <Link
                 href="/app/clientes"
                 onClick={() => setMobileMenuOpen(false)}

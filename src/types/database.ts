@@ -89,6 +89,8 @@ export interface Perfil {
   nome: string;
   email: string;
   papel: PapelUsuario;
+  avatar_url?: string | null;
+  telefone_whatsapp?: string | null;
   ativo: boolean;
   created_at: string;
   updated_at: string;

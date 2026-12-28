@@ -35,6 +35,7 @@ export default async function AppLayout({
       nomeBarbearia={ctx.barbearia.nome}
       slugBarbearia={ctx.barbearia.slug}
       logoUrl={ctx.barbearia.logo_url}
+      avatarUrl={ctx.perfil.avatar_url ?? ctx.barbeiro?.foto_url ?? null}
     >
       {children}
     </AppShell>
