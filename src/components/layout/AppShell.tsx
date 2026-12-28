@@ -5,9 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
   Contact,
+  Copy,
   ExternalLink,
   LayoutDashboard,
   LogOut,
@@ -19,11 +21,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { createClient } from "@/lib/supabase/client";
 import { getInitials } from "@/lib/dates";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { PapelUsuario } from "@/types/database";
 
 interface AppShellProps {
@@ -34,6 +36,18 @@ interface AppShellProps {
   nomeBarbearia: string;
   slugBarbearia: string;
   logoUrl?: string | null;
+}
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  exact?: boolean;
+}
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
 }
 
 export function AppShell({
@@ -48,41 +62,123 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   useEscapeKey(mobileMenuOpen, () => setMobileMenuOpen(false));
 
   const isDono = papel === "dono";
 
-  const navItems = isDono
+  const navGroups: NavGroup[] = isDono
     ? [
-        { href: "/app/painel", label: "Painel", icon: LayoutDashboard, badge: null, mobile: true },
-        { href: "/app/agenda", label: "Agenda", icon: CalendarDays, badge: null, mobile: true },
-        { href: "/app/hoje", label: "Hoje", icon: CheckCircle2, badge: null, mobile: true },
-        { href: "/app/comissoes", label: "Comissões", icon: Wallet, badge: null, mobile: true },
-        { href: "/app/clientes", label: "Clientes", icon: Contact, badge: null, mobile: false },
-        { href: "/app/config/barbearia", match: "/app/config", label: "Configurar", icon: Settings, badge: null, mobile: false },
+        {
+          title: "Visão geral",
+          items: [
+            { href: "/app/painel", label: "Painel", icon: LayoutDashboard },
+          ],
+        },
+        {
+          title: "Dia a dia",
+          items: [
+            { href: "/app/hoje", label: "Hoje", icon: CheckCircle2 },
+            { href: "/app/agenda", label: "Agenda", icon: CalendarDays },
+            { href: "/app/clientes", label: "Clientes", icon: Contact },
+          ],
+        },
+        {
+          title: "Financeiro",
+          items: [
+            { href: "/app/comissoes", label: "Comissões", icon: Wallet },
+            {
+              href: "/app/config/custos",
+              label: "Custos fixos",
+              icon: Receipt,
+              exact: true,
+            },
+          ],
+        },
+        {
+          title: "Minha barbearia",
+          items: [
+            {
+              href: "/app/config/barbearia",
+              label: "Barbearia",
+              icon: Settings,
+              exact: true,
+            },
+            {
+              href: "/app/config/horarios",
+              label: "Horários",
+              icon: Clock,
+              exact: true,
+            },
+            {
+              href: "/app/config/servicos",
+              label: "Serviços",
+              icon: Scissors,
+              exact: true,
+            },
+            {
+              href: "/app/config/barbeiros",
+              label: "Barbeiros",
+              icon: Users,
+              exact: true,
+            },
+          ],
+        },
       ]
     : [
-        { href: "/app/hoje", label: "Hoje", icon: CheckCircle2, badge: null, mobile: true },
-        { href: "/app/agenda", label: "Agenda", icon: CalendarDays, badge: null, mobile: true },
-        { href: "/app/comissoes", label: "Comissões", icon: Wallet, badge: null, mobile: true },
-        { href: "/app/painel", label: "Painel", icon: LayoutDashboard, badge: null, mobile: true },
+        {
+          title: "Dia a dia",
+          items: [
+            { href: "/app/hoje", label: "Hoje", icon: CheckCircle2 },
+            { href: "/app/agenda", label: "Agenda", icon: CalendarDays },
+          ],
+        },
+        {
+          title: "Meus resultados",
+          items: [
+            { href: "/app/comissoes", label: "Comissões", icon: Wallet },
+            { href: "/app/painel", label: "Painel", icon: LayoutDashboard },
+          ],
+        },
       ];
 
-  const mobileNavItems = navItems.filter((item) => item.mobile);
-
-  const configSubItems = isDono
+  const mobileNavItems: NavItem[] = isDono
     ? [
-        { href: "/app/config/barbearia", label: "Barbearia", icon: Settings },
-        { href: "/app/config/horarios", label: "Horários", icon: Clock },
-        { href: "/app/config/servicos", label: "Serviços", icon: Scissors },
-        { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users },
-        { href: "/app/config/custos", label: "Custos fixos", icon: Receipt },
+        { href: "/app/painel", label: "Painel", icon: LayoutDashboard },
+        { href: "/app/hoje", label: "Hoje", icon: CheckCircle2 },
+        { href: "/app/agenda", label: "Agenda", icon: CalendarDays },
+        { href: "/app/comissoes", label: "Comissões", icon: Wallet },
+      ]
+    : [
+        { href: "/app/hoje", label: "Hoje", icon: CheckCircle2 },
+        { href: "/app/agenda", label: "Agenda", icon: CalendarDays },
+        { href: "/app/comissoes", label: "Comissões", icon: Wallet },
+        { href: "/app/painel", label: "Painel", icon: LayoutDashboard },
+      ];
+
+  const configLojaItems: NavItem[] = isDono
+    ? [
+        { href: "/app/config/barbearia", label: "Barbearia", icon: Settings, exact: true },
+        { href: "/app/config/horarios", label: "Horários", icon: Clock, exact: true },
+        { href: "/app/config/servicos", label: "Serviços", icon: Scissors, exact: true },
+        { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
       ]
     : [];
 
-  function isActive(href: string, match?: string) {
-    const target = match ?? href;
-    return pathname === target || pathname.startsWith(`${target}/`);
+  function isActive(item: NavItem) {
+    if (item.exact) return pathname === item.href;
+    return pathname === item.href || pathname.startsWith(`${item.href}/`);
+  }
+
+  async function handleCopyBookingLink() {
+    try {
+      const url = `${window.location.origin}/${slugBarbearia}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // ignora erro de clipboard
+    }
   }
 
   async function handleLogout() {
@@ -103,7 +199,7 @@ export function AppShell({
 
       {/* Sidebar Desktop sempre fixa na janela */}
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-border-subtle md:bg-surface/95 md:backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2 border-b border-border-subtle/80 px-4 py-4">
+        <div className="flex items-center justify-between gap-2 border-b border-border-subtle/80 px-4 py-3.5">
           <TrimuLogo
             size={36}
             showWordmark
@@ -113,99 +209,100 @@ export function AppShell({
           <ThemeToggle compact />
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href, item.match);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`group relative flex h-10 items-center justify-between rounded-xl px-3 text-sm font-medium transition-all duration-150 ${
-                  active
-                    ? "bg-surface-elevated text-ink border border-border-strong/70 shadow-calm"
-                    : "border border-transparent text-ink-muted hover:bg-surface-muted/60 hover:text-ink"
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent"
-                  />
-                )}
-                <span className="flex items-center gap-2.5">
-                  <Icon
-                    className={`h-4 w-4 transition-colors ${
-                      active
-                        ? "text-accent"
-                        : "text-ink-muted group-hover:text-ink"
-                    }`}
-                  />
-                  {item.label}
-                </span>
-                {item.badge && !active && (
-                  <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-
-          {isDono && (
-            <div className="pt-5">
-              <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted/80">
-                Cadastros da loja
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+          {navGroups.map((group, groupIdx) => (
+            <div
+              key={group.title}
+              className={
+                groupIdx > 0
+                  ? "border-t border-border-subtle/50 pt-3.5"
+                  : ""
+              }
+            >
+              <p className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted/70">
+                {group.title}
               </p>
               <div className="space-y-0.5">
-                {configSubItems.map((sub) => {
-                  const Icon = sub.icon;
-                  const active = pathname === sub.href;
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item);
                   return (
                     <Link
-                      key={sub.href}
-                      href={sub.href}
-                      className={`group flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] transition-colors ${
+                      key={item.href}
+                      href={item.href}
+                      className={`group relative flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-[13px] transition-all duration-150 ${
                         active
-                          ? "bg-accent-soft font-semibold text-accent-ink border border-accent/25"
-                          : "border border-transparent text-ink-muted hover:bg-surface-muted/50 hover:text-ink"
+                          ? "border border-border-strong/70 bg-surface-elevated font-semibold text-ink shadow-calm"
+                          : "border border-transparent font-medium text-ink-muted hover:bg-surface-muted/55 hover:text-ink"
                       }`}
                     >
-                      <Icon
-                        className={`h-3.5 w-3.5 ${
+                      {active && (
+                        <span
+                          aria-hidden
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent"
+                        />
+                      )}
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
                           active
-                            ? "text-accent"
-                            : "text-ink-muted/80 group-hover:text-ink"
+                            ? "bg-accent-soft text-accent"
+                            : "text-ink-muted/85 group-hover:text-ink"
                         }`}
-                      />
-                      {sub.label}
+                      >
+                        <Icon className="h-[15px] w-[15px]" />
+                      </span>
+                      <span className="truncate">{item.label}</span>
                     </Link>
                   );
                 })}
               </div>
             </div>
-          )}
+          ))}
         </nav>
 
         <div className="shrink-0 border-t border-border-subtle/80 p-3 space-y-2.5">
-          <a
-            href={`/${slugBarbearia}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-input/90 px-3 py-2.5 transition-all hover:border-accent/50 hover:bg-surface-elevated"
-          >
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                Link de agendamento
-              </p>
-              <p className="mt-0.5 truncate font-mono text-xs text-ink">
-                /{slugBarbearia}
-              </p>
+          {/* Card compacto do Link de agendamento com Copiar + Abrir */}
+          <div className="rounded-xl border border-border-subtle bg-gradient-to-br from-accent-soft/35 to-input/90 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-ink/90">
+                  Link de agendamento
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-ink">
+                  /{slugBarbearia}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleCopyBookingLink}
+                  title="Copiar link de agendamento"
+                  aria-label="Copiar link de agendamento"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle bg-surface text-ink-muted transition hover:border-accent/50 hover:text-ink cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <Check className="h-3.5 w-3.5 text-success-ink" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <a
+                  href={`/${slugBarbearia}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Abrir link de agendamento"
+                  aria-label="Abrir link de agendamento"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-accent/35 bg-accent-soft text-accent-ink transition hover:bg-accent hover:text-on-accent"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-accent transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </a>
+          </div>
+
+          {/* Perfil + Sair */}
           <div className="flex items-center gap-2.5 rounded-xl bg-canvas/45 px-2.5 py-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent-soft text-xs font-bold text-accent-ink">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/35 bg-accent-soft text-[11px] font-bold text-accent-ink">
               {getInitials(nomeUsuario)}
             </span>
             <div className="min-w-0 flex-1">
@@ -221,15 +318,16 @@ export function AppShell({
                 </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sair da conta"
+              aria-label="Sair da conta"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-danger-bg/60 hover:text-danger-ink cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border-subtle/80 text-xs font-medium text-ink-muted transition hover:border-danger-border/60 hover:bg-danger-bg/40 hover:text-danger-ink cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Sair da conta
-          </button>
         </div>
       </aside>
 
@@ -273,7 +371,7 @@ export function AppShell({
         >
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
-            const active = isActive(item.href, item.match);
+            const active = isActive(item);
             return (
               <Link
                 key={item.href}
@@ -294,14 +392,16 @@ export function AppShell({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition cursor-pointer ${
-                isActive("/app/clientes") || isActive("/app/config")
+                pathname.startsWith("/app/clientes") ||
+                pathname.startsWith("/app/config")
                   ? "bg-accent-soft text-accent-ink font-semibold"
                   : "text-ink-muted"
               }`}
             >
               <MoreHorizontal
                 className={`h-5 w-5 ${
-                  isActive("/app/clientes") || isActive("/app/config")
+                  pathname.startsWith("/app/clientes") ||
+                  pathname.startsWith("/app/config")
                     ? "text-accent"
                     : ""
                 }`}
@@ -312,7 +412,7 @@ export function AppShell({
         </div>
       </nav>
 
-      {/* Sheet Mobile "Mais" (Clientes + Configurações + Link de agendamento) */}
+      {/* Sheet Mobile "Mais" */}
       {isDono && mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
@@ -341,8 +441,8 @@ export function AppShell({
               <Link
                 href="/app/clientes"
                 onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-semibold ${
-                  isActive("/app/clientes")
+                className={`flex items-center gap-2.5 rounded-xl border p-3 text-sm font-semibold ${
+                  pathname.startsWith("/app/clientes")
                     ? "border-accent/40 bg-accent-soft text-accent-ink"
                     : "border-border-subtle bg-canvas/60 text-ink"
                 }`}
@@ -350,26 +450,67 @@ export function AppShell({
                 <Contact className="h-4 w-4 text-accent" />
                 Clientes
               </Link>
-              <a
-                href={`/${slugBarbearia}`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/app/config/custos"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl border border-border-subtle bg-canvas/60 p-3.5 text-sm font-semibold text-ink"
+                className={`flex items-center gap-2.5 rounded-xl border p-3 text-sm font-semibold ${
+                  pathname === "/app/config/custos"
+                    ? "border-accent/40 bg-accent-soft text-accent-ink"
+                    : "border-border-subtle bg-canvas/60 text-ink"
+                }`}
               >
-                <ExternalLink className="h-4 w-4 text-accent" />
-                Link agenda
-              </a>
+                <Receipt className="h-4 w-4 text-accent" />
+                Custos fixos
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/60 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-ink">
+                  Link de agendamento
+                </p>
+                <p className="truncate font-mono text-xs text-ink">
+                  /{slugBarbearia}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyBookingLink}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-ink cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-success-ink" />
+                      Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar
+                    </>
+                  )}
+                </button>
+                <a
+                  href={`/${slugBarbearia}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/35 bg-accent-soft text-accent-ink"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
 
             <div className="space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                Configurações da loja
+                Minha barbearia
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {configSubItems.map((sub) => {
+                {configLojaItems.map((sub) => {
                   const Icon = sub.icon;
-                  const active = pathname === sub.href;
+                  const active = isActive(sub);
                   return (
                     <Link
                       key={sub.href}
