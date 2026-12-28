@@ -452,7 +452,7 @@ export function PublicBookingFlow({
                     }`}
                   >
                     <span
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                      className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
                       style={{ backgroundColor: b.cor_agenda }}
                     >
                       {getInitials(b.nome)}

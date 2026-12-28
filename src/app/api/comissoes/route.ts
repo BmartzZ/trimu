@@ -69,25 +69,8 @@ export async function GET(request: Request) {
   const { startIso } = getUtcRangeForLocalDate(inicio, fuso);
   const { endIso } = getUtcRangeForLocalDate(fim, fuso);
 
-  let barbQuery = supabase
-    .from("barbeiros")
-    .select("*")
-    .eq("barbearia_id", ctx.barbearia.id)
-    .order("ordem", { ascending: true });
-
-  if (!isDono && ctx.barbeiro) {
-    barbQuery = barbQuery.eq("id", ctx.barbeiro.id);
-  }
-
-  const { data: barbeirosData } = await barbQuery;
-  const barbeiros = (barbeirosData ?? []) as Barbeiro[];
-  const targetIds = !isDono
-    ? ctx.barbeiro
-      ? [ctx.barbeiro.id]
-      : []
-    : barbeiros.map((b) => b.id);
-
-  if (targetIds.length === 0) {
+  const barberFilterId = !isDono ? ctx.barbeiro?.id ?? null : null;
+  if (!isDono && !barberFilterId) {
     return NextResponse.json({
       isDono,
       inicio,
@@ -95,51 +78,72 @@ export async function GET(request: Request) {
       fusoHorario: fuso,
       resumoPorBarbeiro: [],
       totaisLoja: null,
+      resumoCaixa: null,
       historicoFechamentos: [],
     });
   }
 
-  const [{ data: agsData }, { data: histData }] = await Promise.all([
-    supabase
-      .from("agendamentos")
-      .select(
-        "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome)"
-      )
-      .eq("barbearia_id", ctx.barbearia.id)
-      .eq("status", "concluido")
-      .in("barbeiro_id", targetIds)
-      .gte("inicio", startIso)
-      .lt("inicio", endIso)
-      .order("inicio", { ascending: true }),
-    supabase
-      .from("fechamentos_comissao")
-      .select("*")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("barbeiro_id", targetIds)
-      .order("periodo_inicio", { ascending: false })
-      .order("fechado_em", { ascending: false })
-      .limit(40),
-  ]);
+  let barbQuery = supabase
+    .from("barbeiros")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .order("ordem", { ascending: true });
+  let agsQuery = supabase
+    .from("agendamentos")
+    .select(
+      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome), extras:agendamento_extras(*)"
+    )
+    .eq("barbearia_id", ctx.barbearia.id)
+    .eq("status", "concluido")
+    .gte("inicio", startIso)
+    .lt("inicio", endIso)
+    .order("inicio", { ascending: true });
+  let histQuery = supabase
+    .from("fechamentos_comissao")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .order("periodo_inicio", { ascending: false })
+    .order("fechado_em", { ascending: false })
+    .limit(40);
+  let overlapQuery = supabase
+    .from("fechamentos_comissao")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .lte("periodo_inicio", fim)
+    .gte("periodo_fim", inicio);
 
+  if (barberFilterId) {
+    barbQuery = barbQuery.eq("id", barberFilterId);
+    agsQuery = agsQuery.eq("barbeiro_id", barberFilterId);
+    histQuery = histQuery.eq("barbeiro_id", barberFilterId);
+    overlapQuery = overlapQuery.eq("barbeiro_id", barberFilterId);
+  }
+
+  // Um único Promise.all traz barbeiros, agendamentos (+ extras via join), histórico e sobreposições
+  const [
+    { data: barbeirosData },
+    { data: agsData },
+    { data: histData },
+    { data: overlapData },
+  ] = await Promise.all([barbQuery, agsQuery, histQuery, overlapQuery]);
+
+  const barbeiros = (barbeirosData ?? []) as Barbeiro[];
+  const extras: AgendamentoExtra[] = [];
   const ags = (agsData ?? []).map((row) => {
     const cli = Array.isArray(row.cliente) ? row.cliente[0] : row.cliente;
+    const rowExtras = ((row as { extras?: AgendamentoExtra[] }).extras ?? [])
+      .slice()
+      .sort((a, b) => a.registrado_em.localeCompare(b.registrado_em));
+    extras.push(...rowExtras);
+    const { extras: _ignoredExtras, ...rest } = row as typeof row & {
+      extras?: unknown;
+    };
+    void _ignoredExtras;
     return {
-      ...row,
+      ...rest,
       cliente_nome: (cli as { nome?: string } | null)?.nome ?? "Cliente",
     };
   });
-
-  const agIds = ags.map((a) => a.id);
-  let extras: AgendamentoExtra[] = [];
-  if (agIds.length > 0) {
-    const { data: extrasData } = await supabase
-      .from("agendamento_extras")
-      .select("*")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("agendamento_id", agIds)
-      .order("registrado_em", { ascending: true });
-    extras = (extrasData ?? []) as AgendamentoExtra[];
-  }
 
   const localDateFmt = new Intl.DateTimeFormat("en-CA", {
     timeZone: fuso,
@@ -198,15 +202,6 @@ export async function GET(request: Request) {
       fechamentoExatoMap.set(fc.barbeiro_id, fc);
     }
   }
-
-  // Também carrega todos os fechamentos que se sobrepõem ao período (ex.: semanas pagas dentro do mês)
-  const { data: overlapData } = await supabase
-    .from("fechamentos_comissao")
-    .select("*")
-    .eq("barbearia_id", ctx.barbearia.id)
-    .in("barbeiro_id", targetIds)
-    .lte("periodo_inicio", fim)
-    .gte("periodo_fim", inicio);
 
   const fechamentosOverlap = (overlapData ?? []) as FechamentoRow[];
 

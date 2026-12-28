@@ -845,7 +845,7 @@ export function FechamentoSheet({
                   type="button"
                   disabled={busy || !formaPagamento}
                   onClick={handleConcluir}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  className="btn-concluir flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover disabled:cursor-not-allowed cursor-pointer"
                 >
                   {busy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

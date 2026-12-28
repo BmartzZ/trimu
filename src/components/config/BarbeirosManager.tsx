@@ -15,13 +15,13 @@ export interface BarbeiroComEmail extends Barbeiro {
 }
 
 const CORES_SUGERIDAS = [
-  "#B45309",
-  "#1D4ED8",
-  "#047857",
-  "#6D28D9",
-  "#BE123C",
-  "#0F766E",
-  "#334155",
+  "#8c6b3a",
+  "#3e5c8a",
+  "#3a6b5c",
+  "#5e4d7a",
+  "#8a4a55",
+  "#3b6970",
+  "#475569",
 ];
 
 export function BarbeirosManager({
@@ -226,7 +226,7 @@ export function BarbeirosManager({
             >
               <div className="flex items-start gap-3">
                 <span
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                  className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
                   style={{ backgroundColor: b.cor_agenda }}
                 >
                   {getInitials(b.nome)}

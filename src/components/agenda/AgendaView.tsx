@@ -639,7 +639,7 @@ export function AgendaView({
                 }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  className="barber-avatar h-2.5 w-2.5 rounded-full"
                   style={{ backgroundColor: b.cor_agenda }}
                 />
                 {b.apelido || b.nome}
@@ -699,7 +699,7 @@ export function AgendaView({
                   }`}
                 >
                   <span
-                    className="h-2.5 w-2.5 rounded-full"
+                    className="barber-avatar h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: b.cor_agenda }}
                   />
                   {b.apelido || b.nome}
@@ -719,7 +719,7 @@ export function AgendaView({
                 <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm space-y-3">
                   <div className="flex items-center gap-2.5 border-b border-border-subtle pb-3">
                     <span
-                      className="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
+                      className="barber-avatar flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white"
                       style={{ backgroundColor: target.cor_agenda }}
                     >
                       {getInitials(target.nome)}
@@ -830,7 +830,7 @@ export function AgendaView({
                   <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        className="barber-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
                         style={{ backgroundColor: b.cor_agenda }}
                       >
                         {getInitials(b.nome)}

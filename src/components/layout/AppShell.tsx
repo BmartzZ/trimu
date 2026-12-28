@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   CalendarDays,
   Check,
@@ -27,6 +27,11 @@ import {
   formatBadgeCount,
   NOTIFICATIONS_EVENT,
 } from "@/lib/notifications";
+import {
+  isLoggingOut,
+  markLoggingOut,
+  resetLoggingOut,
+} from "@/lib/logout-signal";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
 import {
@@ -79,7 +84,6 @@ export function AppShell({
   logoUrl,
 }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -101,13 +105,14 @@ export function AppShell({
   useEscapeKey(mobileMenuOpen, () => setMobileMenuOpen(false));
 
   const fetchNotificacoes = useCallback(async (force = false, showSpinner = true) => {
+    if (isLoggingOut()) return;
     const now = Date.now();
     if (!force && now - lastFetchRef.current < 15_000) return;
     lastFetchRef.current = now;
     if (showSpinner) setNotifLoading(true);
     try {
       const res = await fetch("/api/notificacoes", { cache: "no-store" });
-      if (!res.ok) return;
+      if (isLoggingOut() || res.status === 401 || !res.ok) return;
       const json = await res.json();
       const rawList = (json.notificacoes ?? []) as NotificacaoItem[];
 
@@ -161,8 +166,9 @@ export function AppShell({
     }
   }, []);
 
-  // Carrega ao montar e quando mudar de rota (com throttle de 15s, sem setState síncrono)
+  // Garante estado limpo ao montar logado e carrega ao mudar de rota (sem setState síncrono)
   useEffect(() => {
+    resetLoggingOut();
     const timer = window.setTimeout(() => {
       void fetchNotificacoes(false, false);
     }, 0);
@@ -431,13 +437,13 @@ export function AppShell({
   }
 
   async function handleLogout() {
+    markLoggingOut();
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      router.push("/login");
-      router.refresh();
+      window.location.replace("/login");
     }
   }
 
@@ -499,27 +505,21 @@ export function AppShell({
                       className={`group relative flex h-8 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] transition-colors duration-150 ${
                         active
                           ? "border border-border-strong/70 bg-surface-elevated font-semibold text-ink shadow-calm"
-                          : hasAlert
-                            ? "border border-[#e5484d]/40 bg-[#e5484d]/10 font-semibold text-ink hover:bg-[#e5484d]/15"
-                            : "border border-transparent font-medium text-ink-muted hover:bg-surface-muted/55 hover:text-ink"
+                          : "border border-transparent font-medium text-ink-muted hover:bg-surface-muted/55 hover:text-ink"
                       }`}
                     >
-                      {(active || hasAlert) && (
+                      {active && (
                         <span
                           aria-hidden
-                          className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full ${
-                            active ? "bg-accent" : "bg-[#e5484d]"
-                          }`}
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent"
                         />
                       )}
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span
                           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                            hasAlert && !active
-                              ? "bg-[#e5484d]/20 text-notif-ink"
-                              : active
-                                ? "bg-accent-soft text-accent"
-                                : "text-ink-muted/85 group-hover:text-ink"
+                            active
+                              ? "bg-accent-soft text-accent"
+                              : "text-ink-muted/85 group-hover:text-ink"
                           }`}
                         >
                           <Icon className="h-[15px] w-[15px]" />
@@ -676,20 +676,12 @@ export function AppShell({
                 className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-transform active:scale-95 ${
                   active
                     ? "bg-accent-soft text-accent-ink font-semibold"
-                    : hasAlert
-                      ? "bg-[#e5484d]/10 text-ink font-semibold"
-                      : "text-ink-muted"
+                    : "text-ink-muted"
                 }`}
               >
                 <span className="relative">
                   <Icon
-                    className={`h-5 w-5 ${
-                      hasAlert && !active
-                        ? "text-notif-ink"
-                        : active
-                          ? "text-accent"
-                          : ""
-                    }`}
+                    className={`h-5 w-5 ${active ? "text-accent" : ""}`}
                   />
                   {hasAlert && (
                     <span

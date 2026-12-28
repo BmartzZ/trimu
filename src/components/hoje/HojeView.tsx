@@ -21,6 +21,7 @@ import {
 } from "@/lib/slots";
 import { formatBRL } from "@/lib/money";
 import { getPagamentoLabel, STATUS_META } from "@/lib/constants";
+import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FechamentoSheet } from "@/components/fechamento/FechamentoSheet";
 import { ModalCancelados } from "@/components/agenda/ModalCancelados";
@@ -75,7 +76,10 @@ export function HojeView({
   }, []);
 
   useEffect(() => {
+    if (isLoggingOut()) return;
     const controller = new AbortController();
+    const onLogout = () => controller.abort();
+    window.addEventListener(LOGOUT_EVENT, onLogout);
     const qs = new URLSearchParams({
       data: dataRef,
       barbeiroId: barbeiroFiltro,
@@ -83,22 +87,30 @@ export function HojeView({
 
     fetch(`/api/hoje?${qs.toString()}`, { signal: controller.signal })
       .then(async (res) => {
+        if (isLoggingOut() || res.status === 401) {
+          controller.abort();
+          return null;
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar o dia.");
         return json as HojePayload;
       })
       .then((json) => {
+        if (!json) return;
         setPayload(json);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || isLoggingOut()) return;
         setError(err instanceof Error ? err.message : "Erro ao carregar.");
         setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      window.removeEventListener(LOGOUT_EVENT, onLogout);
+      controller.abort();
+    };
   }, [dataRef, barbeiroFiltro, refreshTick]);
 
   const barbeiroMap = useMemo(() => {
@@ -208,7 +220,7 @@ export function HojeView({
               }`}
             >
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="barber-avatar h-2.5 w-2.5 rounded-full"
                 style={{ backgroundColor: b.cor_agenda }}
               />
               {b.apelido || b.nome}

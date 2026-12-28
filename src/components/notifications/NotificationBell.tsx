@@ -60,14 +60,10 @@ export function NotificationBell({
           ? `Notificações (${unreadTotal} não lidas)`
           : "Notificações"
       }
-      className={`relative inline-flex items-center rounded-xl border transition active:scale-95 cursor-pointer ${
+      className={`relative inline-flex items-center rounded-xl border border-border-subtle bg-input text-ink-muted transition hover:bg-surface-muted hover:text-ink active:scale-95 cursor-pointer ${
         compact
           ? "h-9 w-9 justify-center"
           : "h-9 w-full justify-between gap-3 px-3 text-xs font-semibold"
-      } ${
-        unreadTotal > 0
-          ? "border-[#e5484d]/45 bg-[#e5484d]/10 text-notif-ink hover:bg-[#e5484d]/15"
-          : "border-border-subtle bg-input text-ink-muted hover:text-ink hover:bg-surface-muted"
       }`}
     >
       {compact ? (

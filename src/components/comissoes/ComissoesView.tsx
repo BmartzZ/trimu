@@ -23,6 +23,7 @@ import {
 } from "@/lib/slots";
 import { getOrigemLabel, getPagamentoLabel } from "@/lib/constants";
 import { notifyNotificationsChanged } from "@/lib/notifications";
+import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
 import { DatePicker } from "@/components/ui/DatePicker";
 import type {
   AgendamentoExtra,
@@ -118,10 +119,10 @@ interface ComissoesPayload {
 }
 
 const CAIXA_BAR_COLORS: Record<FormaPagamento, string> = {
-  pix: "#44b58c",
+  pix: "#2d8a68",
   cartao_credito: "#5b9bd5",
-  cartao_debito: "#d4af6a",
-  dinheiro: "#9b87d8",
+  cartao_debito: "#c29b56",
+  dinheiro: "#8b79c2",
   outro: "#6e7e99",
 };
 
@@ -162,27 +163,39 @@ export function ComissoesView({
   }, []);
 
   useEffect(() => {
+    if (isLoggingOut()) return;
     const controller = new AbortController();
+    const onLogout = () => controller.abort();
+    window.addEventListener(LOGOUT_EVENT, onLogout);
+
     fetch(`/api/comissoes?inicio=${inicio}&fim=${fim}`, {
       signal: controller.signal,
     })
       .then(async (res) => {
+        if (isLoggingOut() || res.status === 401) {
+          controller.abort();
+          return null;
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar comissões.");
         return json as ComissoesPayload;
       })
       .then((json) => {
+        if (!json) return;
         setPayload(json);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || isLoggingOut()) return;
         setError(err instanceof Error ? err.message : "Erro ao carregar.");
         setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      window.removeEventListener(LOGOUT_EVENT, onLogout);
+      controller.abort();
+    };
   }, [inicio, fim, refreshTick]);
 
   function aplicarPreset(tipo: "semana" | "passada" | "mes") {
@@ -456,12 +469,7 @@ export function ComissoesView({
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
-              {payload.resumoCaixa.por_forma
-                .filter(
-                  (fp) =>
-                    fp.forma !== "outro" || fp.valor_centavos > 0 || fp.qtd > 0
-                )
-                .map((fp) => (
+              {payload.resumoCaixa.por_forma.map((fp) => (
                   <div
                     key={fp.forma}
                     className="rounded-xl border border-border-subtle bg-canvas/55 px-3 py-2.5"
@@ -522,7 +530,7 @@ export function ComissoesView({
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3 min-w-0">
                       <span
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                        className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
                         style={{ backgroundColor: r.barbeiro.cor_agenda }}
                       >
                         {getInitials(r.barbeiro.nome)}

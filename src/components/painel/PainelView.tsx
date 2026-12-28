@@ -51,6 +51,7 @@ import {
   buildRemarketingMsg,
   ORIGENS_SELECIONAVEIS,
 } from "@/lib/constants";
+import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
 import { DatePicker } from "@/components/ui/DatePicker";
 import {
   OnboardingChecklist,
@@ -165,19 +166,19 @@ interface PainelPayload {
 }
 
 const ORIGIN_COLORS = [
-  "#d4af6a", // Dourado champanhe
-  "#5b9bd5", // Azul safira suave
-  "#44b58c", // Esmeralda suave
-  "#9b87d8", // Lavanda fechada
-  "#df955c", // Âmbar terracota
+  "#c29b56", // Bronze dourado
+  "#4f86b8", // Azul aço suave
+  "#2d8a68", // Verde floresta unificado
+  "#8372b8", // Lavanda fechada
+  "#c47f4b", // Âmbar terracota
   "#6e7e99", // Ardósia
 ];
 
 const PAYMENT_COLORS = [
-  "#44b58c", // Pix
-  "#5b9bd5", // Crédito
-  "#d4af6a", // Débito
-  "#9b87d8", // Dinheiro
+  "#2d8a68", // Pix (verde unificado)
+  "#4f86b8", // Crédito
+  "#c29b56", // Débito
+  "#8372b8", // Dinheiro
   "#6e7e99", // Outro
 ];
 
@@ -370,27 +371,39 @@ export function PainelView({
   const [copiedSumidoId, setCopiedSumidoId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isLoggingOut()) return;
     const controller = new AbortController();
+    const onLogout = () => controller.abort();
+    window.addEventListener(LOGOUT_EVENT, onLogout);
+
     fetch(`/api/painel?inicio=${inicio}&fim=${fim}`, {
       signal: controller.signal,
     })
       .then(async (res) => {
+        if (isLoggingOut() || res.status === 401) {
+          controller.abort();
+          return null;
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar painel.");
         return json as PainelPayload;
       })
       .then((json) => {
+        if (!json) return;
         setPayload(json);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || isLoggingOut()) return;
         setError(err instanceof Error ? err.message : "Erro ao carregar.");
         setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      window.removeEventListener(LOGOUT_EVENT, onLogout);
+      controller.abort();
+    };
   }, [inicio, fim, refreshTick]);
 
   async function definirOrigemRapida(
@@ -1069,7 +1082,13 @@ export function PainelView({
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-surface px-5 py-4 shadow-calm">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-success-border/70 bg-success-bg text-success-ink">
+                      <span
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
+                          (payload.kpis.total_agendamentos_periodo ?? 0) > 0
+                            ? "border-success-border/70 bg-success-bg text-success-ink"
+                            : "border-border-subtle bg-surface-muted text-ink-muted"
+                        }`}
+                      >
                         <Check className="h-4 w-4" />
                       </span>
                       <p className="text-xs font-semibold text-ink">
@@ -1077,20 +1096,26 @@ export function PainelView({
                       </p>
                     </div>
                     <p className="text-[11px] tabular-nums text-ink-muted">
-                      {payload.kpis.qtd_concluidos}{" "}
-                      {payload.kpis.qtd_concluidos === 1
+                      {payload.kpis.qtd_concluidos ?? 0}{" "}
+                      {(payload.kpis.qtd_concluidos ?? 0) === 1
                         ? "concluído"
                         : "concluídos"}{" "}
-                      de {payload.kpis.total_agendamentos_periodo}{" "}
-                      {payload.kpis.total_agendamentos_periodo === 1
+                      de {payload.kpis.total_agendamentos_periodo ?? 0}{" "}
+                      {(payload.kpis.total_agendamentos_periodo ?? 0) === 1
                         ? "agendado"
                         : "agendados"}{" "}
                       no período
                     </p>
                   </div>
-                  <p className="shrink-0 text-xl font-bold tracking-tight tabular-nums text-success-ink sm:text-2xl">
-                    {payload.kpis.total_agendamentos_periodo > 0
-                      ? payload.kpis.taxa_conclusao_pct
+                  <p
+                    className={`shrink-0 text-xl font-bold tracking-tight tabular-nums sm:text-2xl ${
+                      (payload.kpis.total_agendamentos_periodo ?? 0) > 0
+                        ? "text-success-ink"
+                        : "text-ink-muted"
+                    }`}
+                  >
+                    {(payload.kpis.total_agendamentos_periodo ?? 0) > 0
+                      ? payload.kpis.taxa_conclusao_pct ?? 0
                       : 0}
                     %
                   </p>
@@ -1444,7 +1469,9 @@ export function PainelView({
                     </span>
                     <span className="text-[10px] tabular-nums text-ink-muted">
                       {payload.kpis.qtd_concluidos}{" "}
-                      {payload.kpis.qtd_concluidos === 1 ? "atend." : "atends."}
+                      {payload.kpis.qtd_concluidos === 1
+                        ? "atendimento"
+                        : "atendimentos"}
                     </span>
                   </div>
                 </div>
@@ -1775,7 +1802,7 @@ export function PainelView({
                                 {idx + 1}º
                               </span>
                               <span
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
+                                className="barber-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
                                 style={{ backgroundColor: b.cor_agenda }}
                               >
                                 {getInitials(b.nome)}

@@ -5,7 +5,8 @@ import type { Barbearia, Barbeiro, Perfil, SessionContext } from "@/types/databa
 
 /**
  * Busca o contexto completo da sessão autenticada (perfil + barbearia + barbeiro opcional).
- * Usa React.cache() para evitar queries duplicadas na mesma renderização SSR.
+ * Usa React.cache() para evitar queries duplicadas na mesma renderização SSR e busca
+ * perfil+barbearia (join) em paralelo com o barbeiro vinculado para reduzir roundtrips.
  */
 export const getSessionContext = cache(async (): Promise<SessionContext | null> => {
   if (!isSupabaseConfigured()) return null;
@@ -18,38 +19,45 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
 
   if (authError || !user) return null;
 
-  const { data: perfil, error: perfilError } = await supabase
-    .from("perfis")
-    .select("*")
-    .eq("id", user.id)
-    .eq("ativo", true)
-    .maybeSingle<Perfil>();
+  const [{ data: perfilRow, error: perfilError }, { data: barbeiroData }] =
+    await Promise.all([
+      supabase
+        .from("perfis")
+        .select("*, barbearia:barbearias(*)")
+        .eq("id", user.id)
+        .eq("ativo", true)
+        .maybeSingle(),
+      supabase
+        .from("barbeiros")
+        .select("*")
+        .eq("perfil_id", user.id)
+        .eq("ativo", true)
+        .maybeSingle<Barbeiro>(),
+    ]);
 
-  if (perfilError || !perfil) return null;
+  if (perfilError || !perfilRow) return null;
 
-  const [{ data: barbearia }, { data: barbeiro }] = await Promise.all([
-    supabase
-      .from("barbearias")
-      .select("*")
-      .eq("id", perfil.barbearia_id)
-      .maybeSingle<Barbearia>(),
-    supabase
-      .from("barbeiros")
-      .select("*")
-      .eq("perfil_id", user.id)
-      .eq("barbearia_id", perfil.barbearia_id)
-      .eq("ativo", true)
-      .maybeSingle<Barbeiro>(),
-  ]);
-
+  const rawBarb = (perfilRow as { barbearia?: Barbearia | Barbearia[] | null })
+    .barbearia;
+  const barbearia = (Array.isArray(rawBarb) ? rawBarb[0] : rawBarb) ?? null;
   if (!barbearia) return null;
+
+  const { barbearia: _ignored, ...perfilOnly } = perfilRow as Perfil & {
+    barbearia?: unknown;
+  };
+  void _ignored;
+
+  const barbeiro =
+    barbeiroData && barbeiroData.barbearia_id === barbearia.id
+      ? barbeiroData
+      : null;
 
   return {
     userId: user.id,
-    email: user.email ?? perfil.email,
-    perfil,
+    email: user.email ?? perfilOnly.email,
+    perfil: perfilOnly as Perfil,
     barbearia,
-    barbeiro: barbeiro ?? null,
+    barbeiro,
   };
 });
 

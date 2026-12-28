@@ -82,32 +82,15 @@ export async function GET(request: Request) {
     fuso
   ).startIso;
 
-  let barbQuery = supabase
-    .from("barbeiros")
-    .select("*")
-    .eq("barbearia_id", ctx.barbearia.id)
-    .order("ordem", { ascending: true });
-
-  if (!isDono && ctx.barbeiro) {
-    barbQuery = barbQuery.eq("id", ctx.barbeiro.id);
-  }
-
-  const { data: barbeirosData } = await barbQuery;
-  const barbeiros = (barbeirosData ?? []) as Barbeiro[];
-  const ativosBarbeiroIds = barbeiros.filter((b) => b.ativo).map((b) => b.id);
-  const allTargetIds = !isDono
-    ? ctx.barbeiro
-      ? [ctx.barbeiro.id]
-      : []
-    : barbeiros.map((b) => b.id);
-
-  if (allTargetIds.length === 0) {
+  const barberFilterId = !isDono ? ctx.barbeiro?.id ?? null : null;
+  if (!isDono && !barberFilterId) {
     return NextResponse.json({
       isDono,
       inicio,
       fim,
       prevInicio,
       prevFim,
+      granularity,
       diasClienteSumido: ctx.barbearia.dias_cliente_sumido,
       kpis: {
         faturamento_total_centavos: 0,
@@ -115,10 +98,16 @@ export async function GET(request: Request) {
         faturamento_extras_centavos: 0,
         faturamento_anterior_centavos: 0,
         comissao_total_centavos: 0,
+        margem_loja_centavos: 0,
+        lucro_liquido_centavos: null,
+        margem_liquida_pct: null,
         qtd_concluidos: 0,
         qtd_concluidos_anterior: 0,
+        total_agendamentos_periodo: 0,
+        taxa_conclusao_pct: 0,
         ticket_medio_centavos: 0,
       },
+      custosFixos: null,
       perdas: calcularPerdas({
         startDate: inicio,
         endDate: fim,
@@ -131,16 +120,62 @@ export async function GET(request: Request) {
         referenciaConcluidos: [],
         servicosAtivos: [],
       }),
+      perdasInicioLimitado: false,
+      perdasDataInicio: inicio,
       porOrigem: [],
       porPagamento: [],
       porTurno: [],
       serieDiaria: [],
+      origensPendentes: { total: 0, itens: [] },
       retencao: { novos: 0, recorrentes: 0, sumidos_total: 0, sumidos: [] },
       rankingBarbeiros: null,
     });
   }
 
+  let barbQuery = supabase
+    .from("barbeiros")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .order("ordem", { ascending: true });
+  let agsPeriodoQuery = supabase
+    .from("agendamentos")
+    .select(
+      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
+    )
+    .eq("barbearia_id", ctx.barbearia.id)
+    .gte("inicio", startIso)
+    .lt("inicio", endIso);
+  let agsPrevQuery = supabase
+    .from("agendamentos")
+    .select("valor_total_centavos, status")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .eq("status", "concluido")
+    .gte("inicio", prevStartIso)
+    .lt("inicio", prevEndIso);
+  let historicoQuery = supabase
+    .from("agendamentos")
+    .select(
+      "cliente_id, barbeiro_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
+    )
+    .eq("barbearia_id", ctx.barbearia.id)
+    .eq("status", "concluido")
+    .order("inicio", { ascending: true });
+  let horariosBarbeirosQuery = supabase
+    .from("horarios_barbeiro")
+    .select("*")
+    .eq("barbearia_id", ctx.barbearia.id);
+
+  if (barberFilterId) {
+    barbQuery = barbQuery.eq("id", barberFilterId);
+    agsPeriodoQuery = agsPeriodoQuery.eq("barbeiro_id", barberFilterId);
+    agsPrevQuery = agsPrevQuery.eq("barbeiro_id", barberFilterId);
+    historicoQuery = historicoQuery.eq("barbeiro_id", barberFilterId);
+    horariosBarbeirosQuery = horariosBarbeirosQuery.eq("barbeiro_id", barberFilterId);
+  }
+
+  // Todas as queries em um único Promise.all (elimina waterfall após getSessionContext)
   const [
+    { data: barbeirosData },
     { data: agsPeriodoData },
     { data: agsPrevData },
     { data: historicoConcluidosData },
@@ -150,41 +185,15 @@ export async function GET(request: Request) {
     { data: servicosData },
     custosFixosResult,
   ] = await Promise.all([
-    supabase
-      .from("agendamentos")
-      .select(
-        "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
-      )
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("barbeiro_id", allTargetIds)
-      .gte("inicio", startIso)
-      .lt("inicio", endIso),
-    supabase
-      .from("agendamentos")
-      .select("valor_total_centavos, status")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("barbeiro_id", allTargetIds)
-      .eq("status", "concluido")
-      .gte("inicio", prevStartIso)
-      .lt("inicio", prevEndIso),
-    supabase
-      .from("agendamentos")
-      .select(
-        "cliente_id, barbeiro_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
-      )
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("barbeiro_id", allTargetIds)
-      .eq("status", "concluido")
-      .order("inicio", { ascending: true }),
+    barbQuery,
+    agsPeriodoQuery,
+    agsPrevQuery,
+    historicoQuery,
     supabase
       .from("horarios_barbearia")
       .select("*")
       .eq("barbearia_id", ctx.barbearia.id),
-    supabase
-      .from("horarios_barbeiro")
-      .select("*")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .in("barbeiro_id", allTargetIds),
+    horariosBarbeirosQuery,
     supabase
       .from("bloqueios_agenda")
       .select("*")
@@ -205,6 +214,63 @@ export async function GET(request: Request) {
           .eq("ativo", true)
       : Promise.resolve({ data: null, error: null }),
   ]);
+
+  const barbeiros = (barbeirosData ?? []) as Barbeiro[];
+  const ativosBarbeiroIds = barbeiros.filter((b) => b.ativo).map((b) => b.id);
+  const allTargetIds = !isDono
+    ? ctx.barbeiro
+      ? [ctx.barbeiro.id]
+      : []
+    : barbeiros.map((b) => b.id);
+
+  if (allTargetIds.length === 0) {
+    return NextResponse.json({
+      isDono,
+      inicio,
+      fim,
+      prevInicio,
+      prevFim,
+      granularity,
+      diasClienteSumido: ctx.barbearia.dias_cliente_sumido,
+      kpis: {
+        faturamento_total_centavos: 0,
+        faturamento_servicos_centavos: 0,
+        faturamento_extras_centavos: 0,
+        faturamento_anterior_centavos: 0,
+        comissao_total_centavos: 0,
+        margem_loja_centavos: 0,
+        lucro_liquido_centavos: isDono ? 0 : null,
+        margem_liquida_pct: isDono ? 0 : null,
+        qtd_concluidos: 0,
+        qtd_concluidos_anterior: 0,
+        total_agendamentos_periodo: 0,
+        taxa_conclusao_pct: 0,
+        ticket_medio_centavos: 0,
+      },
+      custosFixos: null,
+      perdas: calcularPerdas({
+        startDate: inicio,
+        endDate: fim,
+        timeZone: fuso,
+        barbeiroIds: [],
+        horariosLoja: [],
+        horariosBarbeiros: [],
+        bloqueios: [],
+        agendamentos: [],
+        referenciaConcluidos: [],
+        servicosAtivos: [],
+      }),
+      perdasInicioLimitado: false,
+      perdasDataInicio: inicio,
+      porOrigem: [],
+      porPagamento: [],
+      porTurno: [],
+      serieDiaria: [],
+      origensPendentes: { total: 0, itens: [] },
+      retencao: { novos: 0, recorrentes: 0, sumidos_total: 0, sumidos: [] },
+      rankingBarbeiros: null,
+    });
+  }
 
   const agsPeriodo = agsPeriodoData ?? [];
   const concluidosPeriodo = agsPeriodo.filter((a) => a.status === "concluido");

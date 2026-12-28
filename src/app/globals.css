@@ -33,19 +33,19 @@
   --trimu-accent-soft: rgba(212, 175, 106, 0.13);
   --trimu-accent-ink: #e9cc92;
 
-  /* Pausas da agenda */
-  --trimu-lunch-bg: rgba(212, 175, 106, 0.10);
-  --trimu-lunch-border: rgba(212, 175, 106, 0.28);
-  --trimu-lunch-ink: #e8cb92;
+  /* Pausas da agenda (neutras — dourado reservado para marca, filtros e CTAs) */
+  --trimu-lunch-bg: rgba(148, 163, 184, 0.10);
+  --trimu-lunch-border: rgba(148, 163, 184, 0.24);
+  --trimu-lunch-ink: #cbd5e1;
 
   --trimu-dinner-bg: rgba(79, 176, 186, 0.10);
   --trimu-dinner-border: rgba(79, 176, 186, 0.28);
   --trimu-dinner-ink: #a5d6dc;
 
-  /* Estados semânticos refinados */
-  --trimu-success-bg: rgba(52, 199, 140, 0.10);
-  --trimu-success-border: rgba(52, 199, 140, 0.28);
-  --trimu-success-ink: #92dab8;
+  /* Estados semânticos refinados (verde unificado, sem neon) */
+  --trimu-success-bg: rgba(45, 138, 104, 0.14);
+  --trimu-success-border: rgba(45, 138, 104, 0.36);
+  --trimu-success-ink: #7ec8a3;
 
   --trimu-warning-bg: rgba(232, 185, 86, 0.10);
   --trimu-warning-border: rgba(232, 185, 86, 0.30);
@@ -101,26 +101,26 @@
   --trimu-solid-hover: #0d172c;
   --trimu-on-solid: #f8fafd;
 
-  /* Dourado antigo acetinado */
+  /* Dourado antigo acetinado (texto escurecido 1 tom para leitura sob sol forte) */
   --trimu-accent: #9f7531;
   --trimu-accent-hover: #866124;
   --trimu-on-accent: #ffffff;
   --trimu-accent-soft: rgba(159, 117, 49, 0.11);
-  --trimu-accent-ink: #74521b;
+  --trimu-accent-ink: #5a3e12;
 
-  /* Pausas da agenda */
-  --trimu-lunch-bg: #fbf3e2;
-  --trimu-lunch-border: #e4cba0;
-  --trimu-lunch-ink: #6e4e18;
+  /* Pausas da agenda (cinza claro neutro) */
+  --trimu-lunch-bg: #f1f5f9;
+  --trimu-lunch-border: #cbd5e1;
+  --trimu-lunch-ink: #475569;
 
   --trimu-dinner-bg: #e8f3f4;
   --trimu-dinner-border: #b6d3d6;
   --trimu-dinner-ink: #1b5056;
 
-  /* Estados semânticos suaves */
-  --trimu-success-bg: #e8f6ef;
-  --trimu-success-border: #b3dac4;
-  --trimu-success-ink: #18583b;
+  /* Estados semânticos suaves (verde-floresta unificado) */
+  --trimu-success-bg: #e7f4ee;
+  --trimu-success-border: #abd3c0;
+  --trimu-success-ink: #175439;
 
   --trimu-warning-bg: #fcf3e0;
   --trimu-warning-border: #e4cb94;
@@ -475,6 +475,28 @@ body {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Leve dessaturação nos avatares dos barbeiros para harmonizar com marinho + bronze */
+.barber-avatar {
+  filter: saturate(0.66) brightness(0.95);
+}
+
+/* Botão Concluir desabilitado: cinza neutro de alto contraste */
+.btn-concluir:disabled {
+  background-color: #24324d;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  box-shadow: none;
+  opacity: 1;
+}
+
+[data-theme="light"] .btn-concluir:disabled {
+  background-color: #e2e8f0;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+  box-shadow: none;
+  opacity: 1;
 }
 
 /* Textura arquitetônica sutil para pausas e dias fechados */
