@@ -77,7 +77,9 @@ export function FechamentoSheet({
   const [refreshTick, setRefreshTick] = useState(0);
 
   // Campos de fechamento
-  const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>("pix");
+  const [formaPagamento, setFormaPagamento] = useState<FormaPagamento | null>(
+    null
+  );
   const [origemCliente, setOrigemCliente] =
     useState<OrigemCliente>("nao_informada");
 
@@ -111,8 +113,20 @@ export function FechamentoSheet({
       })
       .then((json) => {
         setDetail(json);
-        setFormaPagamento(json.agendamento.forma_pagamento ?? "pix");
-        setOrigemCliente(json.agendamento.origem_cliente ?? "nao_informada");
+        const agData = json.agendamento;
+        setFormaPagamento(
+          agData.status === "agendado"
+            ? null
+            : (agData.forma_pagamento ?? "pix")
+        );
+        const origemSalva =
+          agData.origem_cliente && agData.origem_cliente !== "nao_informada"
+            ? agData.origem_cliente
+            : agData.cliente?.origem_inicial &&
+                agData.cliente.origem_inicial !== "nao_informada"
+              ? agData.cliente.origem_inicial
+              : "nao_informada";
+        setOrigemCliente(origemSalva);
         setError(null);
         setLoading(false);
       })
@@ -194,6 +208,10 @@ export function FechamentoSheet({
   }
 
   async function handleConcluir() {
+    if (!formaPagamento) {
+      setError("Escolha como recebeu o pagamento antes de concluir.");
+      return;
+    }
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/concluir`,
       {
@@ -236,6 +254,7 @@ export function FechamentoSheet({
   }
 
   async function handleSalvarPagamento() {
+    if (!formaPagamento) return;
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/pagamento`,
       {
@@ -284,6 +303,9 @@ export function FechamentoSheet({
       className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalhes do atendimento"
         onClick={(e) => e.stopPropagation()}
         className="animate-trimu-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border-strong/70 bg-surface shadow-pop sm:rounded-2xl"
       >
@@ -503,23 +525,33 @@ export function FechamentoSheet({
                 </div>
               )}
 
-              {/* FLUXO AGENDADO -> CONCLUIR / FALTA / CANCELAR */}
+              {/* FLUXO AGENDADO -> SELEÇÃO DE PAGAMENTO & ORIGEM */}
               {ag.status === "agendado" && modoAcao === "normal" && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                      Forma de pagamento
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                        Recebido via:
+                      </p>
+                      {!formaPagamento && (
+                        <span className="text-[11px] font-medium text-warning-ink">
+                          Selecione para concluir
+                        </span>
+                      )}
+                    </div>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                       {FORMAS_PAGAMENTO.map((fp) => (
                         <button
                           key={fp.value}
                           type="button"
-                          onClick={() => setFormaPagamento(fp.value)}
-                          className={`h-11 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                          onClick={() => {
+                            setFormaPagamento(fp.value);
+                            setError(null);
+                          }}
+                          className={`h-11 rounded-xl border text-xs font-semibold transition active:scale-[0.97] cursor-pointer ${
                             formaPagamento === fp.value
-                              ? "border-accent bg-accent-soft text-accent-ink"
-                              : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                              ? "border-accent bg-accent text-on-accent shadow-calm"
+                              : "border-border-strong/60 bg-input text-ink hover:border-accent/60 hover:bg-accent-soft/40"
                           }`}
                         >
                           {fp.label}
@@ -557,111 +589,8 @@ export function FechamentoSheet({
                       {formatBRL(comissaoTotal)}
                     </span>
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleConcluir}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-                  >
-                    {busy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Check className="h-4 w-4" />
-                    )}
-                    Concluir · {formatBRL(totalAtendimento)}
-                  </button>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setMotivo("");
-                        setModoAcao("falta");
-                      }}
-                      className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-danger-border bg-danger-bg text-xs font-semibold text-danger-ink hover:opacity-90 cursor-pointer"
-                    >
-                      <UserX className="h-4 w-4" />
-                      Faltou
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setMotivo("");
-                        setModoAcao("cancelar");
-                      }}
-                      className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-input text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
-                    >
-                      <CalendarX2 className="h-4 w-4" />
-                      Cancelar
-                    </button>
-                  </div>
                 </div>
               )}
-
-              {/* Confirmação de Falta ou Cancelamento */}
-              {ag.status === "agendado" &&
-                (modoAcao === "falta" || modoAcao === "cancelar") && (
-                  <div className="space-y-3 rounded-xl border border-danger-border bg-danger-bg/60 p-4">
-                    <p className="text-sm font-semibold text-danger-ink">
-                      {modoAcao === "falta"
-                        ? `Registrar falta (perda de ${formatBRL(ag.preco_servico_centavos)})?`
-                        : "Confirmar cancelamento deste horário?"}
-                    </p>
-                    {modoAcao === "cancelar" && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {MOTIVOS_CANCELAMENTO.map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => setMotivo(motivo === m ? "" : m)}
-                            className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
-                              motivo === m
-                                ? "border-danger-ink bg-danger-bg text-danger-ink"
-                                : "border-border-subtle bg-surface text-ink-muted"
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <input
-                      value={motivo}
-                      onChange={(e) => setMotivo(e.target.value)}
-                      placeholder={
-                        modoAcao === "falta"
-                          ? "Observação opcional (ex.: não atendeu)"
-                          : "Motivo opcional"
-                      }
-                      className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs focus:border-accent focus:outline-none"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setModoAcao("normal")}
-                        className="h-10 flex-1 rounded-lg border border-border-subtle bg-surface text-xs font-medium text-ink cursor-pointer"
-                      >
-                        Voltar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={
-                          modoAcao === "falta" ? handleFalta : handleCancelar
-                        }
-                        className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-danger-ink text-xs font-bold text-canvas disabled:opacity-60 cursor-pointer"
-                      >
-                        {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        {modoAcao === "falta"
-                          ? "Confirmar falta"
-                          : "Sim, cancelar"}
-                      </button>
-                    </div>
-                  </div>
-                )}
 
               {/* RESUMO QUANDO CONCLUÍDO */}
               {ag.status === "concluido" && (
@@ -901,6 +830,118 @@ export function FechamentoSheet({
             </>
           ) : null}
         </div>
+
+        {/* Rodapé fixo para ações de fechamento (visível no mobile sem rolar) */}
+        {ag && ag.status === "agendado" && (
+          <div className="shrink-0 border-t border-border-subtle bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+            {modoAcao === "normal" ? (
+              <div className="space-y-2">
+                {!formaPagamento && (
+                  <p className="text-center text-[11px] font-medium text-ink-muted">
+                    Escolha acima em <strong className="text-ink">Recebido via</strong> para liberar o botão concluir.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={busy || !formaPagamento}
+                  onClick={handleConcluir}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="h-4 w-4" />
+                  )}
+                  Concluir · {formatBRL(totalAtendimento)}
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setMotivo("");
+                      setModoAcao("falta");
+                    }}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-danger-border bg-danger-bg text-xs font-semibold text-danger-ink hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <UserX className="h-4 w-4" />
+                    Faltou
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setMotivo("");
+                      setModoAcao("cancelar");
+                    }}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-input text-xs font-semibold text-ink-muted hover:text-ink active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <CalendarX2 className="h-4 w-4" />
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 rounded-xl border border-danger-border bg-danger-bg/60 p-3">
+                <p className="text-xs font-semibold text-danger-ink">
+                  {modoAcao === "falta"
+                    ? `Registrar falta (perda de ${formatBRL(ag.preco_servico_centavos)})?`
+                    : "Confirmar cancelamento deste horário?"}
+                </p>
+                {modoAcao === "cancelar" && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOTIVOS_CANCELAMENTO.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMotivo(motivo === m ? "" : m)}
+                        className={`h-7 rounded-lg border px-2 text-[11px] font-medium cursor-pointer ${
+                          motivo === m
+                            ? "border-danger-ink bg-danger-bg text-danger-ink"
+                            : "border-border-subtle bg-surface text-ink-muted"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  placeholder={
+                    modoAcao === "falta"
+                      ? "Observação opcional (ex.: não atendeu)"
+                      : "Motivo opcional"
+                  }
+                  className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs focus:border-accent focus:outline-none"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModoAcao("normal")}
+                    className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface text-xs font-medium text-ink cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={
+                      modoAcao === "falta" ? handleFalta : handleCancelar
+                    }
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-danger-ink text-xs font-bold text-canvas disabled:opacity-60 cursor-pointer"
+                  >
+                    {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {modoAcao === "falta"
+                      ? "Confirmar falta"
+                      : "Sim, cancelar"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

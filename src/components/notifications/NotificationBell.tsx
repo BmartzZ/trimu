@@ -60,10 +60,10 @@ export function NotificationBell({
           ? `Notificações (${unreadTotal} não lidas)`
           : "Notificações"
       }
-      className={`relative inline-flex items-center justify-center rounded-xl border transition active:scale-95 cursor-pointer ${
+      className={`relative inline-flex items-center rounded-xl border transition active:scale-95 cursor-pointer ${
         compact
-          ? "h-9 w-9"
-          : "h-9 w-full justify-between px-3 text-xs font-semibold"
+          ? "h-9 w-9 justify-center"
+          : "h-9 w-full justify-between gap-3 px-3 text-xs font-semibold"
       } ${
         unreadTotal > 0
           ? "border-[#e5484d]/45 bg-[#e5484d]/10 text-notif-ink hover:bg-[#e5484d]/15"
@@ -73,9 +73,9 @@ export function NotificationBell({
       {compact ? (
         <Bell className="h-4 w-4" />
       ) : (
-        <span className="flex items-center gap-2">
-          <Bell className="h-4 w-4" />
-          Notificações
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Bell className="h-4 w-4 shrink-0" />
+          <span className="truncate">Notificações</span>
         </span>
       )}
       {unreadTotal > 0 && (

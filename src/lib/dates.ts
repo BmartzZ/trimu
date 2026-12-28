@@ -28,10 +28,12 @@ export function slugify(input: string): string {
 }
 
 export function getInitials(nome: string): string {
-  const parts = nome
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  // Remove conteúdo entre parênteses (ex.: "Carlos Gestor (Piloto)") e pontuação
+  const cleaned = nome
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "TR";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();

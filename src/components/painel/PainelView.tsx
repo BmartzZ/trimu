@@ -91,6 +91,8 @@ interface PainelPayload {
     migration_pendente: boolean;
   } | null;
   perdas: LossSummary;
+  perdasInicioLimitado?: boolean;
+  perdasDataInicio?: string;
   porOrigem: {
     origem: string;
     label: string;
@@ -326,7 +328,9 @@ function DonutTooltip({
         {formatBRL(Math.round((item.value ?? 0) * 100))}
       </p>
       <p className="text-[10px] text-ink-muted tabular-nums">
-        {item.payload?.qtd ?? 0} atend. · {item.payload?.pct ?? 0}%
+        {item.payload?.qtd ?? 0}{" "}
+        {(item.payload?.qtd ?? 0) === 1 ? "atendimento" : "atendimentos"} ·{" "}
+        {item.payload?.pct ?? 0}%
       </p>
     </div>
   );
@@ -1048,7 +1052,13 @@ export function PainelView({
                       />
                     </div>
                     <p className="text-[11px] tabular-nums text-ink-muted">
-                      Baseado nos {payload.kpis.qtd_concluidos} atendimentos concluídos
+                      {payload.kpis.qtd_concluidos === 0
+                        ? "Nenhum atendimento concluído"
+                        : `Baseado em ${payload.kpis.qtd_concluidos} ${
+                            payload.kpis.qtd_concluidos === 1
+                              ? "atendimento concluído"
+                              : "atendimentos concluídos"
+                          }`}
                     </p>
                   </div>
                   <p className="shrink-0 text-xl font-bold tracking-tight tabular-nums text-ink sm:text-2xl">
@@ -1067,12 +1077,22 @@ export function PainelView({
                       </p>
                     </div>
                     <p className="text-[11px] tabular-nums text-ink-muted">
-                      {payload.kpis.qtd_concluidos} concluídos de{" "}
-                      {payload.kpis.total_agendamentos_periodo} agendados no período
+                      {payload.kpis.qtd_concluidos}{" "}
+                      {payload.kpis.qtd_concluidos === 1
+                        ? "concluído"
+                        : "concluídos"}{" "}
+                      de {payload.kpis.total_agendamentos_periodo}{" "}
+                      {payload.kpis.total_agendamentos_periodo === 1
+                        ? "agendado"
+                        : "agendados"}{" "}
+                      no período
                     </p>
                   </div>
                   <p className="shrink-0 text-xl font-bold tracking-tight tabular-nums text-success-ink sm:text-2xl">
-                    {payload.kpis.taxa_conclusao_pct}%
+                    {payload.kpis.total_agendamentos_periodo > 0
+                      ? payload.kpis.taxa_conclusao_pct
+                      : 0}
+                    %
                   </p>
                 </div>
               </div>
@@ -1121,7 +1141,10 @@ export function PainelView({
                   </p>
                 </div>
                 <div className="mt-3.5 border-t border-success-border/45 pt-2.5 text-[11px] text-ink-muted">
-                  {payload.kpis.qtd_concluidos} atendimento(s) concluído(s)
+                  {payload.kpis.qtd_concluidos}{" "}
+                  {payload.kpis.qtd_concluidos === 1
+                    ? "atendimento concluído"
+                    : "atendimentos concluídos"}
                 </div>
               </div>
 
@@ -1190,7 +1213,19 @@ export function PainelView({
               </div>
             </div>
 
-            <div className="h-64 w-full">
+            <div className="relative h-64 w-full">
+              {maxFatSerie === 0 && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                  <div className="rounded-xl border border-dashed border-border-strong/70 bg-surface/90 px-4 py-2.5 text-center shadow-calm">
+                    <p className="text-xs font-semibold text-ink">
+                      Sem movimentação no período
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Assim que houver atendimentos concluídos, a evolução aparece aqui.
+                    </p>
+                  </div>
+                </div>
+              )}
               <ResponsiveContainer width="100%" height="100%">
                 {isAnual ? (
                   <BarChart
@@ -1408,7 +1443,8 @@ export function PainelView({
                       {formatBRL(fatTotal)}
                     </span>
                     <span className="text-[10px] tabular-nums text-ink-muted">
-                      {payload.kpis.qtd_concluidos} atend.
+                      {payload.kpis.qtd_concluidos}{" "}
+                      {payload.kpis.qtd_concluidos === 1 ? "atend." : "atends."}
                     </span>
                   </div>
                 </div>
@@ -1462,31 +1498,43 @@ export function PainelView({
                 </div>
               </div>
 
-              <div className="space-y-3.5 pt-1">
-                {(payload.porPagamento ?? []).map((fp, idx) => (
-                  <div key={fp.forma} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-ink">{fp.label}</span>
-                      <span className="tabular-nums text-ink-muted">
-                        <strong className="text-ink">
-                          {formatBRL(fp.valor_centavos)}
-                        </strong>{" "}
-                        · {fp.qtd} ({fp.pct}%)
-                      </span>
+              {payload.kpis.qtd_concluidos === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-canvas/50 px-4 py-10 text-center">
+                  <CreditCard className="h-5 w-5 text-ink-muted/70" />
+                  <p className="mt-2 text-xs font-semibold text-ink">
+                    Sem movimentação no período
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                    Os recebimentos por Pix, cartão e dinheiro aparecerão aqui.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5 pt-1">
+                  {(payload.porPagamento ?? []).map((fp, idx) => (
+                    <div key={fp.forma} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink">{fp.label}</span>
+                        <span className="tabular-nums text-ink-muted">
+                          <strong className="text-ink">
+                            {formatBRL(fp.valor_centavos)}
+                          </strong>{" "}
+                          · {fp.qtd} ({fp.pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${fp.pct}%`,
+                            backgroundColor:
+                              PAYMENT_COLORS[idx % PAYMENT_COLORS.length],
+                          }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${fp.pct}%`,
-                          backgroundColor:
-                            PAYMENT_COLORS[idx % PAYMENT_COLORS.length],
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
 
@@ -1501,45 +1549,60 @@ export function PainelView({
                   Movimento por turno
                 </h2>
                 <p className="text-[11px] text-ink-muted">
-                  Onde concentram os horários mais disputados da loja.
+                  {isDono
+                    ? "Onde concentram os horários mais disputados da loja."
+                    : "Onde concentram seus horários mais disputados."}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {(payload.porTurno ?? []).map((t) => {
-                const isPeak =
-                  t.valor_centavos > 0 && t.valor_centavos === maxTurnoVal;
-                return (
-                  <div
-                    key={t.turno}
-                    className={`relative rounded-xl border p-4 text-center transition ${
-                      isPeak
-                        ? "border-accent/50 bg-accent-soft/60"
-                        : "border-border-subtle bg-canvas/55"
-                    }`}
-                  >
-                    {isPeak && (
-                      <span className="mb-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-on-accent">
-                        Mais cheio
-                      </span>
-                    )}
-                    <p className="text-xs font-semibold text-ink">{t.label}</p>
-                    <p className="text-[10px] text-ink-muted">{t.faixa}</p>
-                    <p className="mt-2.5 text-lg font-bold tabular-nums text-ink">
-                      {formatBRL(t.valor_centavos)}
-                    </p>
-                    <p
-                      className={`mt-1 text-[10px] font-semibold tabular-nums ${
-                        isPeak ? "text-accent-ink" : "text-ink-muted"
+            {payload.kpis.qtd_concluidos === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-canvas/50 px-4 py-8 text-center">
+                <Clock className="h-5 w-5 text-ink-muted/70" />
+                <p className="mt-2 text-xs font-semibold text-ink">
+                  Sem movimentação no período
+                </p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  A distribuição por manhã, tarde e noite será exibida após os atendimentos.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {(payload.porTurno ?? []).map((t) => {
+                  const isPeak =
+                    t.valor_centavos > 0 && t.valor_centavos === maxTurnoVal;
+                  return (
+                    <div
+                      key={t.turno}
+                      className={`relative rounded-xl border p-4 text-center transition ${
+                        isPeak
+                          ? "border-accent/50 bg-accent-soft/60"
+                          : "border-border-subtle bg-canvas/55"
                       }`}
                     >
-                      {t.qtd} atend. · {t.pct}%
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+                      {isPeak && (
+                        <span className="mb-1 inline-block rounded-full bg-accent px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-on-accent">
+                          Mais cheio
+                        </span>
+                      )}
+                      <p className="text-xs font-semibold text-ink">{t.label}</p>
+                      <p className="text-[10px] text-ink-muted">{t.faixa}</p>
+                      <p className="mt-2.5 text-lg font-bold tabular-nums text-ink">
+                        {formatBRL(t.valor_centavos)}
+                      </p>
+                      <p
+                        className={`mt-1 text-[10px] font-semibold tabular-nums ${
+                          isPeak ? "text-accent-ink" : "text-ink-muted"
+                        }`}
+                      >
+                        {t.qtd} {t.qtd === 1 ? "atendimento" : "atendimentos"} ·{" "}
+                        {t.pct}%
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* 5) Retenção de Clientes */}
@@ -1764,13 +1827,23 @@ export function PainelView({
                     Dinheiro na mesa
                   </h2>
                   <span className="rounded-full border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[10px] font-semibold text-ink-muted">
-                    Informativo · Não afeta o lucro
+                    {isDono
+                      ? "Informativo · Não afeta o lucro"
+                      : "Informativo · Não afeta sua comissão"}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-ink-muted">
-                  Apenas curiosidade e acompanhamento de oportunidades que não viraram atendimento.
-                  Esses valores não são descontados do seu faturamento nem do lucro líquido.
+                  Apenas acompanhamento de oportunidades que não viraram atendimento.{" "}
+                  {isDono
+                    ? "Esses valores não são descontados do seu faturamento nem do lucro líquido."
+                    : "Esses valores não são descontados da sua comissão nem do que você recebeu."}
                 </p>
+                {payload.perdasInicioLimitado && payload.perdasDataInicio && (
+                  <p className="mt-1 text-[11px] font-medium text-accent-ink/90">
+                    Horários vagos contabilizados a partir de{" "}
+                    {payload.perdasDataInicio.split("-").reverse().join("/")} (início do uso do sistema).
+                  </p>
+                )}
               </div>
               <span className="shrink-0 text-lg font-bold tabular-nums text-ink">
                 {formatBRL(perdaTotal)}
@@ -1837,7 +1910,10 @@ export function PainelView({
                       Cancelados
                     </p>
                     <p className="text-[11px] tabular-nums text-ink-muted">
-                      {payload.perdas.qtd_cancelados} não reagendado(s)
+                      {payload.perdas.qtd_cancelados}{" "}
+                      {payload.perdas.qtd_cancelados === 1
+                        ? "não reagendado"
+                        : "não reagendados"}
                     </p>
                   </div>
                 </div>
@@ -1861,7 +1937,10 @@ export function PainelView({
                       Horários vagos
                     </p>
                     <p className="text-[11px] tabular-nums text-ink-muted">
-                      {payload.perdas.slots_vazios} vaga(s) estimada(s)
+                      {payload.perdas.slots_vazios}{" "}
+                      {payload.perdas.slots_vazios === 1
+                        ? "vaga estimada"
+                        : "vagas estimadas"}
                     </p>
                   </div>
                 </div>

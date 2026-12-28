@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export function LoginForm({ disabled }: { disabled?: boolean }) {
@@ -12,6 +12,7 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
@@ -30,11 +31,16 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
       });
 
       if (signInError) {
-        setError(
-          signInError.message.toLowerCase().includes("invalid login")
-            ? "E-mail ou senha incorretos."
-            : signInError.message
-        );
+        const msg = signInError.message.toLowerCase();
+        if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
+          setError("E-mail ou senha incorretos. Confira seus dados e tente novamente.");
+        } else if (msg.includes("email not confirmed")) {
+          setError("Seu e-mail ainda não foi confirmado. Verifique sua caixa de entrada.");
+        } else if (msg.includes("too many requests") || msg.includes("rate limit")) {
+          setError("Muitas tentativas seguidas. Aguarde um minuto e tente novamente.");
+        } else {
+          setError("Não foi possível entrar agora. Tente novamente em instantes.");
+        }
         return;
       }
 
@@ -42,8 +48,8 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
         nextPath && nextPath.startsWith("/app") ? nextPath : "/app";
       router.push(safeNext);
       router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao entrar.");
+    } catch {
+      setError("Sem conexão com o servidor. Verifique sua internet e tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -182,18 +188,33 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
             Esqueci minha senha
           </button>
         </div>
-        <input
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          minLength={6}
-          disabled={disabled || loading}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="h-12 w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
-        />
+        <div className="relative">
+          <input
+            id="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            minLength={6}
+            disabled={disabled || loading}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            className="h-12 w-full rounded-xl border border-border-subtle bg-surface pl-3.5 pr-11 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+            title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+            className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink cursor-pointer"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </div>
 
       <button
@@ -202,7 +223,7 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-solid px-4 text-sm font-semibold text-on-solid transition hover:bg-solid-hover disabled:opacity-60 cursor-pointer"
       >
         {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-        Entrar no Trimu
+        {loading ? "Entrando..." : "Entrar no Trimu"}
       </button>
     </form>
   );

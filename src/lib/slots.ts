@@ -74,7 +74,8 @@ export function formatTimeInTz(iso: string, timeZone: string): string {
 export function formatDateLongPt(dateStr: string, timeZone: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new TZDate(y, m - 1, d, 12, 0, 0, timeZone);
-  return format(dt, "EEEE, d 'de' MMMM", { locale: ptBR });
+  const formatted = format(dt, "EEEE, d 'de' MMMM", { locale: ptBR });
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function formatDateShortPt(dateStr: string, timeZone: string): string {
@@ -92,7 +93,8 @@ export function formatWeekdayShortPt(dateStr: string, timeZone: string): string 
 export function formatMonthYearPt(dateStr: string, timeZone: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dt = new TZDate(y, m - 1, d, 12, 0, 0, timeZone);
-  return format(dt, "MMMM 'de' yyyy", { locale: ptBR });
+  const formatted = format(dt, "MMMM 'de' yyyy", { locale: ptBR });
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function addMonthsToDateStr(dateStr: string, months: number): string {

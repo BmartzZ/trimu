@@ -127,7 +127,7 @@ export function HojeView({
           <h1 className="text-2xl font-bold tracking-tight text-ink">
             {isDono ? "Fechamento do Dia" : "Meu Dia"}
           </h1>
-          <p className="mt-0.5 text-sm capitalize text-ink-muted">
+          <p className="mt-0.5 text-sm text-ink-muted">
             {formatDateLongPt(dataRef, timeZone)}
           </p>
         </div>
@@ -234,7 +234,10 @@ export function HojeView({
             {payload?.resumo.total_concluidos ?? 0}
           </p>
           <p className="mt-0.5 text-[11px] text-ink-muted">
-            {payload?.resumo.total_agendados ?? 0} pendentes
+            {payload?.resumo.total_agendados ?? 0}{" "}
+            {(payload?.resumo.total_agendados ?? 0) === 1
+              ? "pendente"
+              : "pendentes"}
           </p>
         </div>
 

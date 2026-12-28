@@ -448,9 +448,9 @@ export function AppShell({
 
       {/* Sidebar Desktop sempre fixa na janela */}
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-border-subtle md:bg-surface/95 md:backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2 border-b border-border-subtle/80 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-b border-border-subtle/80 px-4 py-2.5">
           <TrimuLogo
-            size={36}
+            size={34}
             showWordmark
             subtitle={nomeBarbearia}
             logoUrl={logoUrl}
@@ -459,7 +459,7 @@ export function AppShell({
         </div>
 
         {/* Botão de notificações no topo da sidebar */}
-        <div className="px-3 pt-3">
+        <div className="px-3 pt-2.5">
           <NotificationBell
             unreadTotal={notifCounts.total}
             onClick={() => {
@@ -470,17 +470,17 @@ export function AppShell({
           />
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-2.5">
           {navGroups.map((group, groupIdx) => (
             <div
               key={group.title}
               className={
                 groupIdx > 0
-                  ? "border-t border-border-subtle/50 pt-3.5"
+                  ? "border-t border-border-subtle/50 pt-2.5"
                   : ""
               }
             >
-              <p className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted/70">
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted/70">
                 {group.title}
               </p>
               <div className="space-y-0.5">
@@ -496,7 +496,7 @@ export function AppShell({
                       key={item.href}
                       href={item.href}
                       prefetch
-                      className={`group relative flex h-9 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] transition-colors duration-150 ${
+                      className={`group relative flex h-8 items-center justify-between gap-2 rounded-xl px-2.5 text-[13px] transition-colors duration-150 ${
                         active
                           ? "border border-border-strong/70 bg-surface-elevated font-semibold text-ink shadow-calm"
                           : hasAlert
@@ -543,9 +543,9 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className="shrink-0 border-t border-border-subtle/80 p-3 space-y-2.5">
+        <div className="shrink-0 border-t border-border-subtle/80 p-2.5 space-y-2">
           {/* Card compacto do Link de agendamento com Copiar + Abrir */}
-          <div className="rounded-xl border border-border-subtle bg-gradient-to-br from-accent-soft/35 to-input/90 p-2.5">
+          <div className="rounded-xl border border-border-subtle bg-gradient-to-br from-accent-soft/35 to-input/90 p-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-ink/90">
@@ -736,6 +736,9 @@ export function AppShell({
           className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end bg-black/60 md:hidden"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mais opções"
             onClick={(e) => e.stopPropagation()}
             className="animate-trimu-sheet w-full rounded-t-2xl border-t border-border-strong/70 bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-pop space-y-4"
           >

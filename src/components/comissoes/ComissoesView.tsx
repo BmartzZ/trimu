@@ -457,7 +457,10 @@ export function ComissoesView({
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
               {payload.resumoCaixa.por_forma
-                .filter((fp) => fp.forma !== "outro" || fp.valor_centavos > 0)
+                .filter(
+                  (fp) =>
+                    fp.forma !== "outro" || fp.valor_centavos > 0 || fp.qtd > 0
+                )
                 .map((fp) => (
                   <div
                     key={fp.forma}
@@ -474,7 +477,8 @@ export function ComissoesView({
                       {formatBRL(fp.valor_centavos)}
                     </p>
                     <p className="text-[10px] tabular-nums text-ink-muted">
-                      {fp.qtd} {fp.qtd === 1 ? "atend." : "atends."} · {fp.pct}%
+                      {fp.qtd} {fp.qtd === 1 ? "atendimento" : "atendimentos"} ·{" "}
+                      {fp.pct}%
                     </p>
                   </div>
                 ))}
@@ -549,7 +553,11 @@ export function ComissoesView({
                           )}
                         </div>
                         <p className="text-xs text-ink-muted">
-                          {r.qtd_atendimentos} atend. · Serviço{" "}
+                          {r.qtd_atendimentos}{" "}
+                          {r.qtd_atendimentos === 1
+                            ? "atendimento"
+                            : "atendimentos"}{" "}
+                          · Serviço{" "}
                           {formatPct(r.barbeiro.comissao_servico_pct)} · Extra{" "}
                           {formatPct(
                             r.barbeiro.comissao_extra_pct ??
@@ -825,7 +833,8 @@ export function ComissoesView({
                     {formatDateShortPt(fc.periodo_fim, timeZone)}
                   </p>
                   <p className="text-ink-muted">
-                    {fc.qtd_atendimentos} atend.
+                    {fc.qtd_atendimentos}{" "}
+                    {fc.qtd_atendimentos === 1 ? "atendimento" : "atendimentos"}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

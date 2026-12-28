@@ -131,6 +131,9 @@ export function ModalEncaixe({
       className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Novo encaixe ou agendamento"
         onClick={(e) => e.stopPropagation()}
         className="animate-trimu-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6"
       >

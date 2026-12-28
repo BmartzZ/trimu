@@ -47,6 +47,9 @@ export function ModalCancelados({
       className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Agendamentos cancelados"
         onClick={(e) => e.stopPropagation()}
         className="animate-trimu-sheet flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-border-strong/70 bg-surface shadow-pop sm:rounded-2xl"
       >
@@ -61,7 +64,7 @@ export function ModalCancelados({
                 Agendamentos cancelados
               </h3>
             </div>
-            <p className="mt-1 text-xs capitalize text-ink-muted">
+            <p className="mt-1 text-xs text-ink-muted">
               {periodoLabel} · {cancelados.length}{" "}
               {cancelados.length === 1 ? "cancelamento" : "cancelamentos"}
             </p>

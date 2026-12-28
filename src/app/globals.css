@@ -468,6 +468,15 @@ body {
   }
 }
 
+/* Esconde barra de rolagem mantendo scroll horizontal fluido */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Textura arquitetônica sutil para pausas e dias fechados */
 .bg-hatched {
   background-image: repeating-linear-gradient(

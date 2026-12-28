@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   CalendarPlus,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Loader2,
   Mail,
   MapPin,
   MessageCircle,
+  Phone,
   Scissors,
   Sparkles,
   User,
@@ -111,6 +114,17 @@ export function PublicBookingFlow({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmationData | null>(null);
+  const dateStripRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (step === 5) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [step]);
+
+  function scrollDateStrip(dir: -1 | 1) {
+    dateStripRef.current?.scrollBy({ left: dir * 240, behavior: "smooth" });
+  }
 
   useEffect(() => {
     if (step !== 3 || !servico || !data) return;
@@ -477,45 +491,66 @@ export function PublicBookingFlow({
             </div>
 
             {/* Faixa horizontal de datas */}
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {dateOptions.map((opt) => {
-                const active = data === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      setData(opt.value);
-                      setSelectedSlot(null);
-                      setSlotError(null);
-                      setLoadingSlots(true);
-                    }}
-                    className={`flex min-w-16 shrink-0 flex-col items-center rounded-2xl border px-3 py-2.5 transition cursor-pointer ${
-                      active
-                        ? "border-accent bg-accent text-on-accent shadow-calm"
-                        : "border-border-subtle bg-surface text-ink hover:border-accent/60"
-                    }`}
-                  >
-                    <span
-                      className={`text-[10px] font-semibold uppercase ${
-                        active ? "text-on-accent/80" : "text-ink-muted"
+            <div className="relative flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollDateStrip(-1)}
+                aria-label="Dias anteriores"
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface text-ink-muted transition hover:border-border-strong hover:text-ink sm:flex cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <div
+                ref={dateStripRef}
+                className="no-scrollbar flex flex-1 gap-2 overflow-x-auto pb-1 scroll-smooth"
+              >
+                {dateOptions.map((opt) => {
+                  const active = data === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setData(opt.value);
+                        setSelectedSlot(null);
+                        setSlotError(null);
+                        setLoadingSlots(true);
+                      }}
+                      className={`flex min-w-16 shrink-0 flex-col items-center rounded-2xl border px-3 py-2.5 transition outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer ${
+                        active
+                          ? "border-accent bg-accent text-on-accent shadow-calm"
+                          : "border-border-subtle bg-surface text-ink sm:hover:border-accent/60"
                       }`}
                     >
-                      {opt.isToday ? "Hoje" : opt.weekday}
-                    </span>
-                    <span className="mt-0.5 text-lg font-bold tabular-nums leading-none">
-                      {opt.dayNum}
-                    </span>
-                    <span
-                      className={`mt-1 text-[10px] capitalize ${
-                        active ? "text-on-accent/80" : "text-ink-muted"
-                      }`}
-                    >
-                      {opt.monthShort}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span
+                        className={`text-[10px] font-semibold uppercase ${
+                          active ? "text-on-accent/80" : "text-ink-muted"
+                        }`}
+                      >
+                        {opt.isToday ? "Hoje" : opt.weekday}
+                      </span>
+                      <span className="mt-0.5 text-lg font-bold tabular-nums leading-none">
+                        {opt.dayNum}
+                      </span>
+                      <span
+                        className={`mt-1 text-[10px] lowercase ${
+                          active ? "text-on-accent/80" : "text-ink-muted"
+                        }`}
+                      >
+                        {opt.monthShort}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => scrollDateStrip(1)}
+                aria-label="Próximos dias"
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface text-ink-muted transition hover:border-border-strong hover:text-ink sm:flex cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
 
             {/* Horários */}
@@ -656,15 +691,18 @@ export function PublicBookingFlow({
                 <label htmlFor="cliTel" className="block text-sm font-medium text-ink">
                   WhatsApp
                 </label>
-                <input
-                  id="cliTel"
-                  type="tel"
-                  required
-                  value={telefone}
-                  onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
-                  placeholder="(11) 99999-9999"
-                  className="h-12 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
-                />
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    id="cliTel"
+                    type="tel"
+                    required
+                    value={telefone}
+                    onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
+                    placeholder="(11) 99999-9999"
+                    className="h-12 w-full rounded-xl border border-border-subtle bg-input pl-10 pr-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                  />
+                </div>
               </div>
 
               {!origemInicial && (
@@ -774,7 +812,7 @@ export function PublicBookingFlow({
                   <CalendarPlus className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
                     Seu horário está reservado! Salve no calendário abaixo ou
-                    guarde o link privado para cancelar ou remarcar quando precisar.
+                    guarde o link privado para cancelar quando precisar.
                   </p>
                 </div>
               )}
@@ -838,7 +876,7 @@ export function PublicBookingFlow({
             {/* Link de cancelamento */}
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Precisou cancelar ou remarcar?
+                Precisou cancelar?
               </p>
               <p className="text-xs text-ink-muted">
                 Salve este link privado. Por ele você cancela em 1 toque, sem precisar criar conta.
@@ -849,6 +887,23 @@ export function PublicBookingFlow({
                 </p>
                 <CopyLinkButton value={confirmation.cancel_url} label="Copiar link" />
               </div>
+              {barbearia.telefone_whatsapp && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/70 pt-3 text-xs text-ink-muted">
+                  <span>Perdeu o link ou quer remarcar?</span>
+                  <a
+                    href={buildWhatsAppUrl(
+                      barbearia.telefone_whatsapp,
+                      `Olá! Preciso de ajuda com meu agendamento de ${confirmation.servico_nome} (${dataSelecionadaLabel} às ${confirmation.hora_local}).`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-success-ink hover:underline"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Fale com a barbearia
+                  </a>
+                </div>
+              )}
             </div>
 
             <div className="text-center">

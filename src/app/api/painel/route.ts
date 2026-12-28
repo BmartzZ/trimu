@@ -237,28 +237,59 @@ export async function GET(request: Request) {
       duracao_min: h.duracao_min,
     }));
 
-  const perdas = calcularPerdas({
-    startDate: inicio,
-    endDate: fim,
+  // Não conta horários ociosos antes da data de criação/início da barbearia no sistema
+  const localDayFmtForPerdas = new Intl.DateTimeFormat("en-CA", {
     timeZone: fuso,
-    barbeiroIds: ativosBarbeiroIds,
-    horariosLoja: (horariosLojaData ?? []) as HorarioBarbearia[],
-    horariosBarbeiros: (horariosBarbeirosData ?? []) as HorarioBarbeiro[],
-    bloqueios: (bloqueiosData ?? []) as BloqueioAgenda[],
-    agendamentos: agsPeriodo.map((a) => ({
-      barbeiro_id: a.barbeiro_id,
-      inicio: a.inicio,
-      fim: a.fim,
-      duracao_min: a.duracao_min,
-      preco_servico_centavos: a.preco_servico_centavos,
-      status: a.status as StatusAgendamento,
-    })),
-    referenciaConcluidos: refConcluidos30d,
-    servicosAtivos: (servicosData ?? []) as Pick<
-      Servico,
-      "preco_centavos" | "duracao_min"
-    >[],
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   });
+  const createdLocalDate = ctx.barbearia.created_at
+    ? localDayFmtForPerdas.format(new Date(ctx.barbearia.created_at))
+    : inicio;
+  const perdasStartDate = inicio < createdLocalDate ? createdLocalDate : inicio;
+  const perdasInicioLimitado = inicio < createdLocalDate;
+
+  const perdas =
+    perdasStartDate > fim
+      ? {
+          qtd_faltas: 0,
+          perda_falta_centavos: 0,
+          qtd_cancelados: 0,
+          perda_cancelamento_bruta_centavos: 0,
+          qtd_cancelados_recuperados: 0,
+          cancelamento_recuperado_centavos: 0,
+          perda_cancelamento_liquida_centavos: 0,
+          minutos_vazios: 0,
+          slots_vazios: 0,
+          ticket_medio_centavos: 0,
+          duracao_media_min: 30,
+          usou_fallback_servicos: false,
+          perda_horario_vazio_centavos: 0,
+          perda_total_centavos: 0,
+        }
+      : calcularPerdas({
+          startDate: perdasStartDate,
+          endDate: fim,
+          timeZone: fuso,
+          barbeiroIds: ativosBarbeiroIds,
+          horariosLoja: (horariosLojaData ?? []) as HorarioBarbearia[],
+          horariosBarbeiros: (horariosBarbeirosData ?? []) as HorarioBarbeiro[],
+          bloqueios: (bloqueiosData ?? []) as BloqueioAgenda[],
+          agendamentos: agsPeriodo.map((a) => ({
+            barbeiro_id: a.barbeiro_id,
+            inicio: a.inicio,
+            fim: a.fim,
+            duracao_min: a.duracao_min,
+            preco_servico_centavos: a.preco_servico_centavos,
+            status: a.status as StatusAgendamento,
+          })),
+          referenciaConcluidos: refConcluidos30d,
+          servicosAtivos: (servicosData ?? []) as Pick<
+            Servico,
+            "preco_centavos" | "duracao_min"
+          >[],
+        });
 
   // Faturamento por origem
   const origemMap = new Map<
@@ -668,6 +699,8 @@ export async function GET(request: Request) {
         }
       : null,
     perdas,
+    perdasInicioLimitado,
+    perdasDataInicio: perdasStartDate,
     porOrigem,
     porPagamento,
     porTurno,

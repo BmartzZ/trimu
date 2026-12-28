@@ -250,7 +250,7 @@ export function CalendarMonthView({
       <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-calm sm:p-5 space-y-3">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-bold capitalize text-ink">
+            <p className="text-sm font-bold text-ink">
               {formatDateLongPt(activeDay, timeZone)}
             </p>
             <p className="text-xs text-ink-muted">

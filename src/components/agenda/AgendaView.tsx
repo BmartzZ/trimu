@@ -468,7 +468,7 @@ export function AgendaView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Agenda</h1>
-          <p className="mt-0.5 text-sm capitalize text-ink-muted">
+          <p className="mt-0.5 text-sm text-ink-muted">
             {modo === "dia"
               ? formatDateLongPt(dataRef, timeZone)
               : modo === "mes"

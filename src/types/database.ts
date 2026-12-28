@@ -215,6 +215,7 @@ export interface AgendamentoItem {
     id: string;
     nome: string;
     telefone_whatsapp: string;
+    origem_inicial?: OrigemCliente;
   } | null;
 }
 

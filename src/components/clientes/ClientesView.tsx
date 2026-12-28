@@ -457,6 +457,9 @@ function ClienteDetalheModal({
       className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalhes do cliente"
         onClick={(e) => e.stopPropagation()}
         className="animate-trimu-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border-strong/70 bg-surface shadow-pop sm:rounded-2xl"
       >
