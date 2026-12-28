@@ -1,15 +1,15 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-
-const noopSubscribe = () => () => {};
-const getClientOriginPrefix = () => `${window.location.origin}/`;
-const getServerOriginPrefix = () => "/";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatPhoneBR } from "@/lib/phone";
 import { slugify } from "@/lib/dates";
+
+const noopSubscribe = () => () => {};
+const getClientHostPrefix = () => `${window.location.host}/`;
+const getServerHostPrefix = () => "/";
 
 export function CadastroForm({ disabled }: { disabled?: boolean }) {
   const router = useRouter();
@@ -23,10 +23,10 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const originPrefix = useSyncExternalStore(
+  const hostPrefix = useSyncExternalStore(
     noopSubscribe,
-    getClientOriginPrefix,
-    getServerOriginPrefix
+    getClientHostPrefix,
+    getServerHostPrefix
   );
 
   function handleNomeBarbeariaChange(val: string) {
@@ -165,7 +165,7 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
         </label>
         <div className="flex h-12 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
           <span className="max-w-[55%] truncate border-r border-border-subtle bg-surface-muted px-3 text-sm text-ink-muted select-none">
-            {originPrefix}
+            {hostPrefix}
           </span>
           <input
             id="slug"

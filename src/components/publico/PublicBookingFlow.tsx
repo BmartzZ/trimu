@@ -384,8 +384,8 @@ export function PublicBookingFlow({
             </div>
 
             {barbearia.telefone_whatsapp && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border-subtle bg-surface/80 px-4 py-3 text-xs text-ink-muted">
-                <span>Já tem horário e perdeu o link para cancelar?</span>
+              <p className="rounded-2xl border border-border-subtle bg-surface/80 px-4 py-3 text-center text-xs text-ink-muted">
+                Já tem horário e perdeu o link para cancelar?{" "}
                 <a
                   href={buildWhatsAppUrl(
                     barbearia.telefone_whatsapp,
@@ -393,12 +393,12 @@ export function PublicBookingFlow({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-success-border bg-success-bg px-3 font-semibold text-success-ink transition hover:opacity-90"
+                  className="inline-flex items-center gap-1 font-semibold text-success-ink hover:underline"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  Falar no WhatsApp
+                  Fale com a barbearia no WhatsApp
                 </a>
-              </div>
+              </p>
             )}
           </section>
         )}

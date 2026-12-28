@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, Pencil, Plus, Power, Users, X } from "lucide-react";
+import { AlertTriangle, Loader2, Mail, Pencil, Plus, Power, Users, X } from "lucide-react";
 import { getInitials } from "@/lib/dates";
 import { formatPct } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
@@ -184,6 +184,8 @@ export function BarbeirosManager({
     }
   }
 
+  const barbeirosAtivosCount = barbeiros.filter((b) => b.ativo).length;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -193,7 +195,10 @@ export function BarbeirosManager({
             Equipe de barbeiros
           </h2>
           <p className="text-xs text-ink-muted">
-            Cada barbeiro recebe um login próprio (e-mail/senha) e enxerga somente a própria agenda e comissão. Sua conta de dono é apenas gestão.
+            Cada barbeiro recebe um login próprio (e-mail/senha) e enxerga somente a própria agenda e comissão. Sua conta de dono é apenas gestão.{" "}
+            <strong className="font-medium text-ink">
+              Desativar remove o barbeiro do link de agendamento, mas preserva todo o histórico e comissões.
+            </strong>
           </p>
         </div>
         <button
@@ -206,6 +211,15 @@ export function BarbeirosManager({
         </button>
       </div>
 
+      {barbeirosAtivosCount === 0 && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg/75 px-4 py-3 text-sm text-warning-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            É preciso ter pelo menos <strong>1 barbeiro ativo</strong> para liberar horários no link público de agendamento.
+          </p>
+        </div>
+      )}
+
       {actionError && (
         <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
           {actionError}
@@ -213,8 +227,13 @@ export function BarbeirosManager({
       )}
 
       {barbeiros.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface px-4 py-12 text-center text-sm text-ink-muted">
-          Nenhum barbeiro cadastrado ainda. Clique em <strong>Adicionar barbeiro</strong> para criar o primeiro acesso da equipe.
+        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface px-4 py-12 text-center text-sm text-ink-muted space-y-2">
+          <p>
+            Nenhum barbeiro cadastrado ainda. Clique em <strong>Adicionar barbeiro</strong> para criar o primeiro acesso da equipe.
+          </p>
+          <p className="text-xs">
+            É preciso ter pelo menos 1 barbeiro ativo para liberar horários no link público de agendamento.
+          </p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -294,7 +313,7 @@ export function BarbeirosManager({
               {b.ativo && confirmDeactivateId === b.id && (
                 <div className="rounded-xl border border-warning-border bg-warning-bg/70 p-3 text-xs space-y-2.5">
                   <p className="leading-relaxed text-warning-ink">
-                    Ao desativar, <strong>{b.apelido || b.nome}</strong> sai do link público e da agenda, mas o histórico e as comissões são mantidos.
+                    Desativar remove o barbeiro do link de agendamento, mas preserva todo o histórico e comissões. Deseja desativar <strong>{b.apelido || b.nome}</strong>?
                   </p>
                   <div className="flex gap-2">
                     <button
