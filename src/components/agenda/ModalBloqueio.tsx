@@ -93,15 +93,15 @@ export function ModalBloqueio({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Bloquear horário"
+        aria-label="Bloqueio de agenda"
         onClick={(e) => e.stopPropagation()}
         className="animate-trimu-sheet w-full max-w-md rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6"
       >
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold text-ink">Bloquear horário</h3>
+            <h3 className="text-lg font-bold text-ink">Bloqueio de agenda</h3>
             <p className="text-xs text-ink-muted">
-              Folga, feriado ou imprevisto — não conta como horário vazio perdido.
+              Almoço, curso, consulta ou imprevisto — bloqueie pelo tempo que precisar (não conta como horário vazio perdido).
             </p>
           </div>
           <button
@@ -120,30 +120,68 @@ export function ModalBloqueio({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => aplicarAtalho("Almoço", 30)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
-            >
-              <Utensils className="h-3 w-3" />
-              Almoço 30m
-            </button>
-            <button
-              type="button"
-              onClick={() => aplicarAtalho("Almoço", 60)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
-            >
-              <Utensils className="h-3 w-3" />
-              Almoço 1h
-            </button>
-            <button
-              type="button"
-              onClick={() => aplicarAtalho("Compromisso", 60)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
-            >
-              Compromisso 1h
-            </button>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium text-ink-muted">
+              Atalhos rápidos <span className="font-normal">(opcional)</span>
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => aplicarAtalho("Almoço", 30)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
+              >
+                <Utensils className="h-3 w-3" />
+                Almoço 30m
+              </button>
+              <button
+                type="button"
+                onClick={() => aplicarAtalho("Almoço", 60)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-lunch-border bg-lunch-bg px-2.5 text-[11px] font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
+              >
+                <Utensils className="h-3 w-3" />
+                Almoço 1h
+              </button>
+              <button
+                type="button"
+                onClick={() => aplicarAtalho("Compromisso", 60)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
+              >
+                Compromisso 1h
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHoraInicio("08:00");
+                  setHoraFim("12:00");
+                  if (!motivo.trim()) setMotivo("Ausência (manhã)");
+                }}
+                className="inline-flex h-8 items-center rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
+              >
+                Manhã
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHoraInicio("13:00");
+                  setHoraFim("18:00");
+                  if (!motivo.trim()) setMotivo("Ausência (tarde)");
+                }}
+                className="inline-flex h-8 items-center rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
+              >
+                Tarde
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHoraInicio("00:00");
+                  setHoraFim("23:45");
+                  if (!motivo.trim()) setMotivo("Dia inteiro indisponível");
+                }}
+                className="inline-flex h-8 items-center rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink-muted transition hover:text-ink cursor-pointer"
+              >
+                Dia inteiro
+              </button>
+            </div>
           </div>
 
           {isDono && (
@@ -200,7 +238,7 @@ export function ModalBloqueio({
               required
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
-              placeholder="Ex.: Consulta médica, Feriado..."
+              placeholder="Ex.: Almoço, curso, consulta, imprevisto..."
               className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm focus:border-accent focus:outline-none"
             />
           </div>
@@ -219,7 +257,7 @@ export function ModalBloqueio({
               className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-solid text-sm font-semibold text-on-solid hover:bg-solid-hover disabled:opacity-60 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              Bloquear
+              Salvar bloqueio
             </button>
           </div>
         </form>

@@ -520,37 +520,22 @@ export function AgendaView({
               const rawMin = now.getHours() * 60 + now.getMinutes();
               const roundedStart = Math.min(Math.ceil(rawMin / 15) * 15, 22 * 60);
               const startStr =
-                roundedStart >= 6 * 60 ? minutesToHHMM(roundedStart) : "12:00";
+                roundedStart >= 6 * 60 ? minutesToHHMM(roundedStart) : "09:00";
               const endStr =
                 roundedStart >= 6 * 60
                   ? minutesToHHMM(Math.min(roundedStart + 60, 23 * 60 + 45))
-                  : "13:00";
-              setBloqueioPreset({
-                motivo: "Almoço",
-                horaInicio: startStr,
-                horaFim: endStr,
-              });
-              setBloqueioOpen(true);
-            }}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-lunch-border bg-lunch-bg px-3 text-xs font-semibold text-lunch-ink transition hover:opacity-90 cursor-pointer"
-          >
-            <Utensils className="h-3.5 w-3.5" />
-            Almoço hoje
-          </button>
-          <button
-            type="button"
-            onClick={() => {
+                  : "10:00";
               setBloqueioPreset({
                 motivo: "",
-                horaInicio: "09:00",
-                horaFim: "12:00",
+                horaInicio: startStr,
+                horaFim: endStr,
               });
               setBloqueioOpen(true);
             }}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-surface-muted cursor-pointer"
           >
             <Ban className="h-3.5 w-3.5 text-ink-muted" />
-            Bloqueio
+            Bloqueio de agenda
           </button>
           <button
             type="button"

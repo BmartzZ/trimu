@@ -161,8 +161,8 @@ export function MeuAlmocoCard() {
           <div>
             <h2 className="text-sm font-bold text-ink">Meu horário de almoço</h2>
             <p className="text-xs text-ink-muted">
-              Defina seu intervalo padrão por dia. Precisa mudar só hoje ou em cima da hora? Use{" "}
-              <strong className="text-ink">Almoço hoje</strong> na sua Agenda.
+              Defina seu intervalo padrão por dia. Precisa sair só hoje (almoço, curso ou imprevisto)? Use{" "}
+              <strong className="text-ink">Bloqueio de agenda</strong> na sua Agenda.
             </p>
           </div>
         </div>
