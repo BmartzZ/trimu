@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Check,
   Copy,
   Loader2,
@@ -291,9 +292,23 @@ export function HorariosManager({
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
               {isBarbearia
-                ? "Configure quando a loja abre e fecha. Se a loja fecha para almoço ou janta, adicione as pausas no dia."
-                : "Configure a entrada, saída, almoço e (se houver) a janta deste barbeiro."}
+                ? "Configure quando a loja abre e fecha. Esse é o limite máximo exibido no link de agendamento."
+                : "Escolha os dias da semana, entrada, saída, almoço e (se houver) janta deste barbeiro — ele só aparecerá para agendamento nos dias e horários ativos aqui."}
             </p>
+            {!isBarbearia && (() => {
+              const ativosNoLink = DIAS_SEMANA.filter((meta) => {
+                const d = diasAtuais.find((item) => item.dia_semana === meta.valor);
+                const l = lojaDias.find((item) => item.dia_semana === meta.valor);
+                return Boolean(d?.ativo && l?.ativo);
+              }).map((m) => m.curto);
+              return (
+                <p className="mt-1.5 text-[11px] font-medium text-accent-ink">
+                  {ativosNoLink.length > 0
+                    ? `Visível no link de agendamento: ${ativosNoLink.join(", ")}.`
+                    : "Atenção: nenhum dia visível no link de agendamento (ative pelo menos um dia com a loja aberta)."}
+                </p>
+              );
+            })()}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -332,6 +347,16 @@ export function HorariosManager({
         <div className="space-y-3">
           {DIAS_SEMANA.map((meta) => {
             const d = diasAtuais.find((item) => item.dia_semana === meta.valor)!;
+            const lojaDia = !isBarbearia
+              ? lojaDias.find((item) => item.dia_semana === meta.valor)
+              : undefined;
+            const conflitoLojaFechada = Boolean(!isBarbearia && d.ativo && !lojaDia?.ativo);
+            const conflitoForaLoja = Boolean(
+              !isBarbearia &&
+                d.ativo &&
+                lojaDia?.ativo &&
+                (d.inicio < lojaDia.inicio || d.fim > lojaDia.fim)
+            );
             return (
               <div
                 key={meta.valor}
@@ -343,7 +368,7 @@ export function HorariosManager({
               >
                 {/* Linha principal: dia + expediente */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <Switch
                       checked={d.ativo}
                       onChange={(checked) => updateDia(meta.valor, { ativo: checked })}
@@ -352,6 +377,13 @@ export function HorariosManager({
                     <span className="text-sm font-semibold text-ink">
                       {meta.nome}
                     </span>
+                    {!isBarbearia && lojaDia && (
+                      <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-medium tabular-nums text-ink-muted">
+                        {lojaDia.ativo
+                          ? `Loja: ${lojaDia.inicio}–${lojaDia.fim}`
+                          : "Loja fechada"}
+                      </span>
+                    )}
                   </div>
 
                   {d.ativo ? (
@@ -379,6 +411,25 @@ export function HorariosManager({
                     </span>
                   )}
                 </div>
+
+                {conflitoLojaFechada && (
+                  <p className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-warning-border bg-warning-bg/70 px-3 py-1.5 text-[11px] text-warning-ink">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    A loja está fechada neste dia — abra na aba{" "}
+                    <strong>Barbearia (Geral)</strong> para liberar agendamentos online.
+                  </p>
+                )}
+
+                {conflitoForaLoja && lojaDia && (
+                  <p className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-warning-border bg-warning-bg/70 px-3 py-1.5 text-[11px] text-warning-ink">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    No link de agendamento serão oferecidos horários apenas entre{" "}
+                    <strong className="tabular-nums">
+                      {lojaDia.inicio} e {lojaDia.fim}
+                    </strong>{" "}
+                    (expediente da loja).
+                  </p>
+                )}
 
                 {/* Linha de pausas (Almoço com toggle explícito + Janta opcional) */}
                 {d.ativo && (
