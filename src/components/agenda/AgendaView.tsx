@@ -79,6 +79,7 @@ export function AgendaView({
   const [dataRef, setDataRef] = useState(initialDate);
   const [barbeiroFiltro, setBarbeiroFiltro] = useState<string>("todos");
   const [mobileBarbeiroId, setMobileBarbeiroId] = useState<string>("");
+  const [barberPage, setBarberPage] = useState<number>(1);
 
   const [payload, setPayload] = useState<AgendaPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -175,6 +176,21 @@ export function AgendaView({
     if (!isDono || barbeiroFiltro === "todos") return payload.barbeiros;
     return payload.barbeiros.filter((b) => b.id === barbeiroFiltro);
   }, [payload, isDono, barbeiroFiltro]);
+
+  // Paginação desktop: no máximo 4 barbeiros lado a lado quando em "Todos"
+  const BARBEIROS_POR_PAGINA = 4;
+  const totalBarberPages = Math.max(
+    1,
+    Math.ceil(barbeirosExibidos.length / BARBEIROS_POR_PAGINA)
+  );
+  const currentBarberPage = Math.min(barberPage, totalBarberPages);
+  const pageStartIdx = (currentBarberPage - 1) * BARBEIROS_POR_PAGINA;
+  const barbeirosPaginaDesktop = barbeirosExibidos.slice(
+    pageStartIdx,
+    pageStartIdx + BARBEIROS_POR_PAGINA
+  );
+  const showDesktopPagination =
+    barbeiroFiltro === "todos" && totalBarberPages > 1;
 
   const barbeiroMap = useMemo(() => {
     const m = new Map<string, Barbeiro>();
@@ -595,7 +611,10 @@ export function AgendaView({
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
-              onClick={() => setBarbeiroFiltro("todos")}
+              onClick={() => {
+                setBarbeiroFiltro("todos");
+                setBarberPage(1);
+              }}
               className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
                 barbeiroFiltro === "todos"
                   ? "border-accent/50 bg-accent-soft text-accent-ink"
@@ -608,7 +627,11 @@ export function AgendaView({
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setBarbeiroFiltro(b.id)}
+                onClick={() => {
+                  setBarbeiroFiltro(b.id);
+                  setMobileBarbeiroId(b.id);
+                  setBarberPage(1);
+                }}
                 className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
                   barbeiroFiltro === b.id
                     ? "border-accent/50 bg-accent-soft text-accent-ink"
@@ -661,15 +684,15 @@ export function AgendaView({
         </div>
       ) : modo === "dia" && payload ? (
         <>
-          {/* Seletor rápido de coluna no celular */}
+          {/* Seletor rápido de barbeiro no celular e tablet (1 por vez) */}
           {barbeirosExibidos.length > 1 && (
-            <div className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+            <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
               {barbeirosExibidos.map((b) => (
                 <button
                   key={b.id}
                   type="button"
                   onClick={() => setMobileBarbeiroId(b.id)}
-                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition active:scale-95 cursor-pointer ${
                     mobileBarbeiroId === b.id
                       ? "border-accent bg-accent-soft text-accent-ink"
                       : "border-border-subtle bg-surface text-ink-muted"
@@ -685,8 +708,8 @@ export function AgendaView({
             </div>
           )}
 
-          {/* Visão mobile (1 coluna) */}
-          <div className="md:hidden">
+          {/* Visão mobile e tablet (sempre 1 barbeiro por vez) */}
+          <div className="lg:hidden">
             {(() => {
               const target =
                 barbeirosExibidos.find((b) => b.id === mobileBarbeiroId) ??
@@ -716,19 +739,86 @@ export function AgendaView({
             })()}
           </div>
 
-          {/* Visão desktop (colunas lado a lado por barbeiro) */}
+          {/* Barra de paginação desktop (quando > 4 barbeiros em "Todos") */}
+          {showDesktopPagination && (
+            <div className="hidden items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-2.5 shadow-calm lg:flex">
+              <p className="text-xs text-ink-muted tabular-nums">
+                Exibindo{" "}
+                <strong className="text-ink">
+                  {pageStartIdx + 1}–
+                  {Math.min(
+                    pageStartIdx + BARBEIROS_POR_PAGINA,
+                    barbeirosExibidos.length
+                  )}
+                </strong>{" "}
+                de{" "}
+                <strong className="text-ink">{barbeirosExibidos.length}</strong>{" "}
+                barbeiros
+              </p>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={currentBarberPage === 1}
+                  onClick={() =>
+                    setBarberPage((p) => Math.max(1, Math.min(p, totalBarberPages) - 1))
+                  }
+                  aria-label="Página anterior de barbeiros"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-input text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+
+                {Array.from({ length: totalBarberPages }, (_, idx) => {
+                  const pageNum = idx + 1;
+                  const active = pageNum === currentBarberPage;
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setBarberPage(pageNum)}
+                      className={`h-8 rounded-lg border px-3 text-xs font-semibold tabular-nums transition cursor-pointer ${
+                        active
+                          ? "border-accent/50 bg-accent-soft text-accent-ink"
+                          : "border-border-subtle bg-input text-ink-muted hover:bg-surface-muted hover:text-ink"
+                      }`}
+                    >
+                      Página {pageNum}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  disabled={currentBarberPage === totalBarberPages}
+                  onClick={() =>
+                    setBarberPage((p) =>
+                      Math.min(totalBarberPages, Math.max(1, p) + 1)
+                    )
+                  }
+                  aria-label="Próxima página de barbeiros"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-input text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Visão desktop (máximo 4 colunas lado a lado) */}
           <div
-            className={`hidden gap-4 md:grid ${
-              barbeirosExibidos.length === 1
+            key={showDesktopPagination ? `p-${currentBarberPage}` : "all"}
+            className={`animate-trimu-fade hidden gap-4 lg:grid ${
+              barbeirosPaginaDesktop.length === 1
                 ? "grid-cols-1"
-                : barbeirosExibidos.length === 2
+                : barbeirosPaginaDesktop.length === 2
                   ? "grid-cols-2"
-                  : barbeirosExibidos.length === 3
+                  : barbeirosPaginaDesktop.length === 3
                     ? "grid-cols-3"
-                    : "grid-cols-2 xl:grid-cols-4"
+                    : "grid-cols-4"
             }`}
           >
-            {barbeirosExibidos.map((b) => {
+            {barbeirosPaginaDesktop.map((b) => {
               const count = payload.agendamentos.filter(
                 (a) => a.barbeiro_id === b.id && a.status !== "cancelado"
               ).length;
