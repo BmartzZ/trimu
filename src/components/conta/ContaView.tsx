@@ -20,6 +20,7 @@ import { getInitials } from "@/lib/dates";
 import { formatPhoneBR } from "@/lib/phone";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MeuAlmocoCard } from "@/components/conta/MeuAlmocoCard";
+import { AdminPinCard } from "@/components/conta/AdminPinCard";
 import type { PapelUsuario } from "@/types/database";
 
 interface ContaViewProps {
@@ -722,6 +723,8 @@ export function ContaView({
           </div>
         </form>
       </section>
+
+      {isDono && <AdminPinCard />}
     </div>
   );
 }

@@ -42,6 +42,7 @@ import {
 import { DatePicker } from "@/components/ui/DatePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { Select } from "@/components/ui/Select";
+import { ModalPinAdmin } from "@/components/fechamento/ModalPinAdmin";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { notifyNotificationsChanged } from "@/lib/notifications";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
@@ -140,6 +141,8 @@ export function FechamentoSheet({
   const [editandoPagamento, setEditandoPagamento] = useState(false);
   const [showHistorico, setShowHistorico] = useState(false);
   const [confirmReabrir, setConfirmReabrir] = useState(false);
+  const [pinModal, setPinModal] = useState<null | "reabrir" | "pagamento">(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const draftKey = agendamentoId ? `fechamento:${agendamentoId}` : null;
@@ -487,6 +490,11 @@ export function FechamentoSheet({
 
   async function handleSalvarPagamento() {
     if (!formaPagamento) return;
+    if (ag?.status === "concluido") {
+      setPinError(null);
+      setPinModal("pagamento");
+      return;
+    }
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/pagamento`,
       {
@@ -498,7 +506,55 @@ export function FechamentoSheet({
     if (ok) setEditandoPagamento(false);
   }
 
+  async function handleConfirmPinAction({ pin, motivo: motivoPin }: { pin: string; motivo: string }) {
+    if (!pinModal) return;
+    setBusy(true);
+    setPinError(null);
+    try {
+      const res =
+        pinModal === "reabrir"
+          ? await fetch(`/api/agenda/agendamentos/${agendamentoId}/reabrir`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pin, motivo: motivoPin }),
+            })
+          : await fetch(`/api/agenda/agendamentos/${agendamentoId}/pagamento`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                formaPagamento,
+                origemCliente,
+                pin,
+                motivo: motivoPin,
+              }),
+            });
+      if (res.status === 401) {
+        emitSessionExpired();
+        setPinError("Sua sessão expirou.");
+        return;
+      }
+      const json = await res.json();
+      if (!res.ok) {
+        setPinError(json.error ?? "PIN ou motivo inválido.");
+        return;
+      }
+      setPinModal(null);
+      setConfirmReabrir(false);
+      setEditandoPagamento(false);
+      reloadDetail();
+    } catch {
+      setPinError("Erro de conexão.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleReabrir() {
+    if (ag?.status === "concluido") {
+      setPinError(null);
+      setPinModal("reabrir");
+      return;
+    }
     const ok = await runAction(`/api/agenda/agendamentos/${agendamentoId}/reabrir`, {
       method: "POST",
     });
@@ -1122,13 +1178,15 @@ export function FechamentoSheet({
                           {getOrigemLabel(ag.origem_cliente)}
                         </strong>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setEditandoPagamento(true)}
-                        className="font-semibold text-accent-ink hover:underline cursor-pointer"
-                      >
-                        Alterar
-                      </button>
+                      {isDonoDetail && (
+                        <button
+                          type="button"
+                          onClick={() => setEditandoPagamento(true)}
+                          className="font-semibold text-accent-ink hover:underline cursor-pointer"
+                        >
+                          Alterar
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas/60 p-3.5">
@@ -1184,37 +1242,23 @@ export function FechamentoSheet({
                     </div>
                   )}
 
-                  {!confirmReabrir ? (
+                  {isDonoDetail ? (
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => setConfirmReabrir(true)}
+                      onClick={() => {
+                        setPinError(null);
+                        setPinModal("reabrir");
+                      }}
                       className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      Reabrir atendimento
+                      Reabrir atendimento (exige PIN)
                     </button>
                   ) : (
-                    <div className="flex items-center gap-2 rounded-xl border border-warning-border bg-warning-bg/70 p-2.5 text-xs">
-                      <span className="flex-1 text-warning-ink font-medium">
-                        Reabrir este atendimento?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReabrir(false)}
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 font-medium text-ink cursor-pointer"
-                      >
-                        Não
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleReabrir}
-                        className="h-8 rounded-lg bg-warning-ink px-3 font-bold text-canvas disabled:opacity-60 cursor-pointer"
-                      >
-                        Confirmar
-                      </button>
-                    </div>
+                    <p className="rounded-xl border border-border-subtle bg-canvas/55 px-3 py-2 text-center text-[11px] text-ink-muted">
+                      Comanda fechada — apenas o administrador pode reabrir ou corrigir.
+                    </p>
                   )}
                 </div>
               )}
@@ -1550,6 +1594,23 @@ export function FechamentoSheet({
           </div>
         )}
       </div>
+      <ModalPinAdmin
+        open={Boolean(pinModal)}
+        titulo={
+          pinModal === "reabrir"
+            ? "Reabrir comanda fechada"
+            : "Alterar pagamento da comanda"
+        }
+        descricao="Ação auditada. Informe o motivo e seu PIN individual de 4 dígitos."
+        confirmLabel={pinModal === "reabrir" ? "Reabrir" : "Confirmar ajuste"}
+        busy={busy}
+        error={pinError}
+        onClose={() => {
+          setPinModal(null);
+          setPinError(null);
+        }}
+        onConfirm={handleConfirmPinAction}
+      />
     </div>
   );
 }

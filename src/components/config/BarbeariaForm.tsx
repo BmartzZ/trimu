@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ExternalLink, ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, ImagePlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { formatPhoneBR } from "@/lib/phone";
 import { slugify } from "@/lib/dates";
 import { CANAIS_LINKS_RASTREIO } from "@/lib/constants";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
+import { buildPartialPatch } from "@/lib/patch-diff";
 import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { GuiaTransicaoAgenda } from "@/components/clientes/GuiaTransicaoAgenda";
@@ -43,6 +44,21 @@ export function BarbeariaForm({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflito, setConflito] = useState<string | null>(null);
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(barbearia.updated_at);
+  const [baseline, setBaseline] = useState(() => ({
+    nome: barbearia.nome,
+    slug: barbearia.slug,
+    telefone_whatsapp: formatPhoneBR(barbearia.telefone_whatsapp) || null,
+    endereco: barbearia.endereco ?? null,
+    intervalo_grade_min: barbearia.intervalo_grade_min,
+    antecedencia_minima_min: barbearia.antecedencia_minima_min,
+    antecedencia_maxima_dias: barbearia.antecedencia_maxima_dias,
+    dias_cliente_sumido: barbearia.dias_cliente_sumido,
+    ciclo_pagamento: (barbearia.ciclo_pagamento === "mensal"
+      ? "mensal"
+      : "semanal") as CicloPagamento,
+  }));
   const [saved, setSaved] = useState(false);
   const [confirmSlugChange, setConfirmSlugChange] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -254,22 +270,40 @@ export function BarbeariaForm({
     }
     setSaving(true);
     setError(null);
+    setConflito(null);
     setSaved(false);
+
+    const current = {
+      nome,
+      slug,
+      telefone_whatsapp: telefone || null,
+      endereco: endereco || null,
+      intervalo_grade_min: Number(intervaloGrade),
+      antecedencia_minima_min: Number(antecedenciaMin),
+      antecedencia_maxima_dias: Number(antecedenciaMax),
+      dias_cliente_sumido: Number(diasSumido),
+      ciclo_pagamento: cicloPagamento,
+    };
+
+    const { patch, hasChanges } = buildPartialPatch(
+      baseline as unknown as Record<string, unknown>,
+      current as unknown as Record<string, unknown>
+    );
+
+    if (!hasChanges) {
+      setSaving(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+      return;
+    }
 
     try {
       const res = await fetch("/api/config/barbearia", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nome,
-          slug,
-          telefone_whatsapp: telefone || null,
-          endereco: endereco || null,
-          intervalo_grade_min: Number(intervaloGrade),
-          antecedencia_minima_min: Number(antecedenciaMin),
-          antecedencia_maxima_dias: Number(antecedenciaMax),
-          dias_cliente_sumido: Number(diasSumido),
-          ciclo_pagamento: cicloPagamento,
+          ...patch,
+          expected_updated_at: expectedUpdatedAt,
         }),
       });
 
@@ -280,6 +314,10 @@ export function BarbeariaForm({
       }
 
       const payload = await res.json();
+      if (res.status === 409 && payload.code === "CONFLITO_VERSAO") {
+        setConflito(payload.error);
+        return;
+      }
       if (!res.ok) {
         setError(payload.error ?? "Não foi possível salvar.");
         return;
@@ -287,6 +325,10 @@ export function BarbeariaForm({
 
       clearDraft(draftKey);
       setDraftRestored(false);
+      setBaseline(current);
+      if (payload.barbearia?.updated_at) {
+        setExpectedUpdatedAt(payload.barbearia.updated_at);
+      }
       setSaved(true);
       setConfirmSlugChange(false);
       router.refresh();
@@ -510,6 +552,22 @@ export function BarbeariaForm({
               className="font-semibold underline cursor-pointer"
             >
               Descartar rascunho
+            </button>
+          </div>
+        )}
+        {conflito && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs text-warning-ink">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {conflito}
+            </span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-surface px-2.5 font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Recarregar dados atuais
             </button>
           </div>
         )}

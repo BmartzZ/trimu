@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { calcularPerdas } from "@/lib/losses";
+import { calcularBreakdownLucroB9 } from "@/lib/profit-b9";
 import {
   calcularCustosFixosPeriodo,
   FORMAS_PAGAMENTO,
@@ -193,6 +194,7 @@ export async function GET(request: Request) {
     { data: servicosData },
     { data: excecoesData },
     custosFixosResult,
+    configTaxasResult,
   ] = await Promise.all([
     barbQuery,
     agsPeriodoQuery,
@@ -227,6 +229,15 @@ export async function GET(request: Request) {
           .select("valor_mensal_centavos, ativo")
           .eq("barbearia_id", ctx.barbearia.id)
           .eq("ativo", true)
+      : Promise.resolve({ data: null, error: null }),
+    isDono
+      ? supabase
+          .from("configuracoes_barbearia")
+          .select(
+            "imposto_percentual, taxa_cartao_percentual, descontar_taxas_antes_comissao"
+          )
+          .eq("barbearia_id", ctx.barbearia.id)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
 
@@ -758,14 +769,41 @@ export async function GET(request: Request) {
     fim,
     spanDays,
   });
-  const margemBrutaCentavos = faturamentoTotal - comissaoTotal;
-  const lucroLiquidoCentavos = isDono
-    ? margemBrutaCentavos - custosCalc.centavos
-    : null;
-  const margemLiquidaPct =
-    isDono && faturamentoTotal > 0 && lucroLiquidoCentavos !== null
-      ? Math.round((lucroLiquidoCentavos / faturamentoTotal) * 100)
-      : 0;
+
+  // B9: imposto e taxa de cartão em % (crédito + débito) com precisão HALF-UP
+  const baseCartaoCentavos = concluidosPeriodo
+    .filter(
+      (a) =>
+        a.forma_pagamento === "cartao_credito" ||
+        a.forma_pagamento === "cartao_debito"
+    )
+    .reduce((s, a) => s + (a.valor_total_centavos ?? 0), 0);
+
+  const cfgTaxas = (isDono ? configTaxasResult.data : null) as {
+    imposto_percentual?: number | string | null;
+    taxa_cartao_percentual?: number | string | null;
+    descontar_taxas_antes_comissao?: boolean | null;
+  } | null;
+
+  const impostoPct = Number(cfgTaxas?.imposto_percentual ?? 0);
+  const taxaCartaoPct = Number(cfgTaxas?.taxa_cartao_percentual ?? 0);
+  const descontarTaxasAntesComissao = Boolean(
+    cfgTaxas?.descontar_taxas_antes_comissao ?? false
+  );
+
+  const b9 = calcularBreakdownLucroB9({
+    faturamentoBrutoCentavos: faturamentoTotal,
+    baseCartaoCentavos,
+    comissaoOriginalCentavos: comissaoTotal,
+    custosFixosPeriodoCentavos: custosCalc.centavos,
+    impostoPercentual: impostoPct,
+    taxaCartaoPercentual: taxaCartaoPct,
+    descontarTaxasAntesComissao,
+  });
+
+  const margemBrutaCentavos = faturamentoTotal - b9.comissaoEfetivaCentavos;
+  const lucroLiquidoCentavos = isDono ? b9.lucroLiquidoCentavos : null;
+  const margemLiquidaPct = isDono ? b9.margemLiquidaPct : 0;
 
   // Relatório de comandas zeradas / com desconto (Prompt 3)
   const barbNomeMap = new Map(
@@ -871,6 +909,18 @@ export async function GET(request: Request) {
           fator_label: custosCalc.fatorLabel,
           qtd_ativos: custosRows.length,
           migration_pendente: custosMigrationPendente,
+        }
+      : null,
+    taxas: isDono
+      ? {
+          imposto_percentual: impostoPct,
+          taxa_cartao_percentual: taxaCartaoPct,
+          descontar_taxas_antes_comissao: descontarTaxasAntesComissao,
+          base_cartao_centavos: baseCartaoCentavos,
+          taxa_cartao_centavos: b9.taxaCartaoCentavos,
+          imposto_centavos: b9.impostoCentavos,
+          comissao_efetiva_centavos: b9.comissaoEfetivaCentavos,
+          economia_comissao_centavos: b9.economiaComissaoTaxasCentavos,
         }
       : null,
     perdas,

@@ -1,7 +1,18 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { servicoSchema } from "@/lib/validation/schemas";
+
+const partialServicoSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome do item.").optional(),
+  descricao: z.string().trim().max(300).nullable().optional(),
+  tipo: z.enum(["servico", "extra_produto"]).optional(),
+  duracao_min: z.coerce.number().int().min(0).max(480).optional(),
+  preco_centavos: z.coerce.number().int().min(0, "O preço não pode ser negativo.").optional(),
+  disponivel_online: z.boolean().optional(),
+  ativo: z.boolean().optional(),
+  expected_updated_at: z.string().optional(),
+});
 
 export async function PATCH(
   request: Request,
@@ -21,7 +32,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
   }
 
-  const parsed = servicoSchema.safeParse(body);
+  const parsed = partialServicoSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Dados inválidos." },
@@ -29,27 +40,54 @@ export async function PATCH(
     );
   }
 
-  const d = parsed.data;
-  const supabase = await createClient();
+  const { expected_updated_at, ...d } = parsed.data;
+  if (d.tipo === "servico" && d.duracao_min !== undefined && d.duracao_min < 5) {
+    return NextResponse.json(
+      { error: "Serviços agendáveis devem durar pelo menos 5 minutos." },
+      { status: 400 }
+    );
+  }
+  const updatePayload: Record<string, unknown> = {};
+  if (d.nome !== undefined) updatePayload.nome = d.nome;
+  if (d.descricao !== undefined) updatePayload.descricao = d.descricao || null;
+  if (d.tipo !== undefined) updatePayload.tipo = d.tipo;
+  if (d.duracao_min !== undefined) updatePayload.duracao_min = d.duracao_min;
+  if (d.preco_centavos !== undefined) updatePayload.preco_centavos = d.preco_centavos;
+  if (d.disponivel_online !== undefined) {
+    updatePayload.disponivel_online =
+      d.tipo === "extra_produto" ? false : d.disponivel_online;
+  }
+  if (d.ativo !== undefined) updatePayload.ativo = d.ativo;
 
-  const { data: servico, error } = await supabase
+  if (Object.keys(updatePayload).length === 0) {
+    return NextResponse.json({ ok: true, noop: true });
+  }
+
+  const supabase = await createClient();
+  let query = supabase
     .from("servicos")
-    .update({
-      nome: d.nome,
-      descricao: d.descricao || null,
-      tipo: d.tipo,
-      duracao_min: d.duracao_min,
-      preco_centavos: d.preco_centavos,
-      disponivel_online: d.tipo === "servico" ? d.disponivel_online : false,
-      ativo: d.ativo ?? true,
-    })
+    .update(updatePayload)
     .eq("id", id)
-    .eq("barbearia_id", ctx.barbearia.id)
-    .select("*")
-    .maybeSingle();
+    .eq("barbearia_id", ctx.barbearia.id);
+
+  if (expected_updated_at) {
+    query = query.eq("updated_at", expected_updated_at);
+  }
+
+  const { data: servico, error } = await query.select("*").maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (!servico && expected_updated_at) {
+    return NextResponse.json(
+      {
+        code: "CONFLITO_VERSAO",
+        error:
+          "Outra aba alterou este serviço antes de você. Recarregue a lista antes de salvar.",
+      },
+      { status: 409 }
+    );
   }
   if (!servico) {
     return NextResponse.json({ error: "Item não encontrado." }, { status: 404 });

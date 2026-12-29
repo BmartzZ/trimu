@@ -123,6 +123,7 @@ export interface ConfiguracoesBarbearia {
   imposto_percentual: number;
   taxa_cartao_percentual: number;
   descontar_taxas_antes_comissao: boolean;
+  pin_bloqueio_min?: number;
   compartilhar_faturamento: boolean;
   compartilhar_faturamento_updated_at: string | null;
   compartilhar_faturamento_updated_by: string | null;

@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Plus, Power, Scissors, Sparkles, X } from "lucide-react";
 import { centavosToInput, formatBRL, parseBRLToCentavos } from "@/lib/money";
+import { buildPartialPatch } from "@/lib/patch-diff";
 import { Switch } from "@/components/ui/Switch";
+import { ModalConfirmarExclusao } from "@/components/ui/ModalConfirmarExclusao";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { Servico, TipoServico } from "@/types/database";
 
@@ -38,11 +40,14 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingOriginal, setEditingOriginal] = useState<Servico | null>(null);
+  const [desativandoServico, setDesativandoServico] = useState<Servico | null>(null);
 
   useEscapeKey(modalOpen, () => setModalOpen(false));
 
   function openNew(tipo: TipoServico) {
     setError(null);
+    setEditingOriginal(null);
     setForm({
       ...EMPTY_FORM,
       tipo,
@@ -54,6 +59,7 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
 
   function openEdit(s: Servico) {
     setError(null);
+    setEditingOriginal(s);
     setForm({
       id: s.id,
       nome: s.nome,
@@ -82,18 +88,59 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       const url = form.id ? `/api/config/servicos/${form.id}` : "/api/config/servicos";
       const method = form.id ? "PATCH" : "POST";
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      let bodyObj: Record<string, unknown>;
+      if (form.id && editingOriginal) {
+        const baseline = {
+          nome: editingOriginal.nome,
+          descricao: editingOriginal.descricao || null,
+          tipo: editingOriginal.tipo,
+          duracao_min: editingOriginal.duracao_min,
+          preco_centavos: editingOriginal.preco_centavos,
+          disponivel_online:
+            editingOriginal.tipo === "servico"
+              ? editingOriginal.disponivel_online
+              : false,
+          ativo: editingOriginal.ativo,
+        };
+        const current = {
           nome: form.nome,
           descricao: form.descricao || null,
           tipo: form.tipo,
           duracao_min: Number(form.duracao_min),
           preco_centavos: precoCentavos,
-          disponivel_online: form.tipo === "servico" ? form.disponivel_online : false,
+          disponivel_online:
+            form.tipo === "servico" ? form.disponivel_online : false,
           ativo: form.ativo,
-        }),
+        };
+        const { patch, hasChanges } = buildPartialPatch(
+          baseline as unknown as Record<string, unknown>,
+          current as unknown as Record<string, unknown>
+        );
+        if (!hasChanges) {
+          setModalOpen(false);
+          return;
+        }
+        bodyObj = {
+          ...patch,
+          expected_updated_at: editingOriginal.updated_at,
+        };
+      } else {
+        bodyObj = {
+          nome: form.nome,
+          descricao: form.descricao || null,
+          tipo: form.tipo,
+          duracao_min: Number(form.duracao_min),
+          preco_centavos: precoCentavos,
+          disponivel_online:
+            form.tipo === "servico" ? form.disponivel_online : false,
+          ativo: form.ativo,
+        };
+      }
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyObj),
       });
 
       const payload = await res.json();
@@ -124,13 +171,8 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          nome: s.nome,
-          descricao: s.descricao,
-          tipo: s.tipo,
-          duracao_min: s.duracao_min,
-          preco_centavos: s.preco_centavos,
-          disponivel_online: s.disponivel_online,
           ativo: !s.ativo,
+          expected_updated_at: s.updated_at,
         }),
       });
       const payload = await res.json();
@@ -203,7 +245,13 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
               </button>
               <button
                 type="button"
-                onClick={() => toggleAtivo(s)}
+                onClick={() => {
+                  if (s.ativo) {
+                    setDesativandoServico(s);
+                  } else {
+                    void toggleAtivo(s);
+                  }
+                }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
               >
                 <Power className="h-3.5 w-3.5" />
@@ -400,6 +448,26 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           </div>
         </div>
       )}
+      <ModalConfirmarExclusao
+        open={Boolean(desativandoServico)}
+        titulo="Desativar serviço / item"
+        descricao="Este item deixará de aparecer para novos agendamentos. Atendimentos passados permanecem intactos."
+        itens={
+          desativandoServico
+            ? [
+                `${desativandoServico.nome} (${formatBRL(desativandoServico.preco_centavos)})`,
+              ]
+            : []
+        }
+        modoConfirmacao="checkbox"
+        textoBotaoConfirmar="Desativar item"
+        onClose={() => setDesativandoServico(null)}
+        onConfirm={() => {
+          const target = desativandoServico;
+          setDesativandoServico(null);
+          if (target) void toggleAtivo(target);
+        }}
+      />
     </div>
   );
 }

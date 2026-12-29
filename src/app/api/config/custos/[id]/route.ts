@@ -26,6 +26,7 @@ const updateSchema = z.object({
     .optional(),
   observacao: z.string().trim().max(200).nullable().optional(),
   ativo: z.boolean().optional(),
+  expected_updated_at: z.string().optional(),
 });
 
 export async function PATCH(
@@ -59,19 +60,34 @@ export async function PATCH(
     );
   }
 
+  const { expected_updated_at, ...changes } = parsed.data;
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("custos_fixos")
-    .update(parsed.data)
+    .update(changes)
     .eq("id", id)
-    .eq("barbearia_id", ctx.barbearia.id)
-    .select("*")
-    .maybeSingle();
+    .eq("barbearia_id", ctx.barbearia.id);
+
+  if (expected_updated_at) {
+    query = query.eq("updated_at", expected_updated_at);
+  }
+
+  const { data, error } = await query.select("*").maybeSingle();
 
   if (error) {
     return NextResponse.json(
       { error: "Não foi possível atualizar o custo." },
       { status: 500 }
+    );
+  }
+  if (!data && expected_updated_at) {
+    return NextResponse.json(
+      {
+        code: "CONFLITO_VERSAO",
+        error:
+          "Outra aba alterou este custo antes de você. Recarregue os dados atuais.",
+      },
+      { status: 409 }
     );
   }
   if (!data) {

@@ -62,6 +62,7 @@ export async function PATCH(
       comissao_extra_pct: data.comissao_extra_pct,
       aceita_agendamento_online: data.aceita_agendamento_online,
       ativo: data.ativo,
+      ...(data.ativo ? { data_saida: null } : {}),
     })
     .eq("id", id)
     .eq("barbearia_id", ctx.barbearia.id)
@@ -116,6 +117,11 @@ export async function PATCH(
       })
       .eq("id", atual.perfil_id)
       .eq("barbearia_id", ctx.barbearia.id);
+
+    // S10: ao reativar ou desativar pela rota padrão, sincroniza ban imediato no Auth
+    await admin.auth.admin.updateUserById(atual.perfil_id, {
+      ban_duration: data.ativo ? "none" : "876000h",
+    });
 
     if (data.nova_senha) {
       const { error: passErr } = await admin.auth.admin.updateUserById(

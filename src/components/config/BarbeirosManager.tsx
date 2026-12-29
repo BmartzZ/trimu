@@ -7,6 +7,7 @@ import { getInitials } from "@/lib/dates";
 import { formatPct } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { Switch } from "@/components/ui/Switch";
+import { DesligarBarbeiroModal } from "@/components/config/DesligarBarbeiroModal";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { Barbeiro } from "@/types/database";
 
@@ -46,7 +47,7 @@ export function BarbeirosManager({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [desligandoBarb, setDesligandoBarb] = useState<BarbeiroComEmail | null>(null);
 
   useEscapeKey(modalOpen, () => setModalOpen(false));
 
@@ -305,7 +306,7 @@ export function BarbeirosManager({
                   type="button"
                   onClick={() => {
                     if (b.ativo) {
-                      setConfirmDeactivateId(b.id);
+                      setDesligandoBarb(b);
                     } else {
                       void toggleAtivo(b);
                     }
@@ -313,34 +314,16 @@ export function BarbeirosManager({
                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
                 >
                   <Power className="h-3.5 w-3.5" />
-                  {b.ativo ? "Desativar" : "Reativar"}
+                  {b.ativo ? "Desligar / Desativar" : "Reativar"}
                 </button>
               </div>
-              {b.ativo && confirmDeactivateId === b.id && (
-                <div className="rounded-xl border border-warning-border bg-warning-bg/70 p-3 text-xs space-y-2.5">
-                  <p className="leading-relaxed text-warning-ink">
-                    Desativar remove o barbeiro do link de agendamento, mas preserva todo o histórico e comissões. Deseja desativar <strong>{b.apelido || b.nome}</strong>?
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeactivateId(null)}
-                      className="h-8 flex-1 rounded-lg border border-border-subtle bg-surface font-medium text-ink cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmDeactivateId(null);
-                        void toggleAtivo(b);
-                      }}
-                      className="h-8 flex-1 rounded-lg bg-warning-ink font-bold text-canvas cursor-pointer"
-                    >
-                      Confirmar
-                    </button>
-                  </div>
-                </div>
+              {!b.ativo && b.data_saida && (
+                <p className="text-[11px] text-ink-muted">
+                  Data de saída registrada:{" "}
+                  <strong className="font-mono text-ink">
+                    {b.data_saida.split("-").reverse().join("/")}
+                  </strong>
+                </p>
               )}
             </div>
           ))}
@@ -532,6 +515,23 @@ export function BarbeirosManager({
             </form>
           </div>
         </div>
+      )}
+      {desligandoBarb && (
+        <DesligarBarbeiroModal
+          barbeiroId={desligandoBarb.id}
+          barbeiroNome={desligandoBarb.apelido || desligandoBarb.nome}
+          onClose={() => setDesligandoBarb(null)}
+          onCompleted={() => {
+            setBarbeiros((prev) =>
+              prev.map((item) =>
+                item.id === desligandoBarb.id
+                  ? { ...item, ativo: false, aceita_agendamento_online: false }
+                  : item
+              )
+            );
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );

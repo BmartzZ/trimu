@@ -93,6 +93,16 @@ interface PainelPayload {
     qtd_ativos: number;
     migration_pendente: boolean;
   } | null;
+  taxas?: {
+    imposto_percentual: number;
+    taxa_cartao_percentual: number;
+    descontar_taxas_antes_comissao: boolean;
+    base_cartao_centavos: number;
+    taxa_cartao_centavos: number;
+    imposto_centavos: number;
+    comissao_efetiva_centavos: number;
+    economia_comissao_centavos: number;
+  } | null;
   perdas: LossSummary;
   perdasInicioLimitado?: boolean;
   perdasDataInicio?: string;
@@ -1076,22 +1086,98 @@ export function PainelView({
                         : "border-success-border/45"
                     }`}
                   >
-                    {temCustosFixos ? (
-                      "Faturado − comissões − custos fixos"
-                    ) : (
-                      <span>
-                        Faturado − comissões{" "}
-                        <Link
-                          href="/app/config/custos"
-                          className="font-medium text-accent-ink hover:underline"
-                        >
-                          (incluir custos)
-                        </Link>
-                      </span>
-                    )}
+                    {payload.taxas &&
+                    (payload.taxas.taxa_cartao_centavos > 0 ||
+                      payload.taxas.imposto_centavos > 0)
+                      ? "Bruto − cartão − imposto − comissões − custos"
+                      : temCustosFixos
+                        ? "Faturado − comissões − custos fixos"
+                        : (
+                          <span>
+                            Faturado − comissões{" "}
+                            <Link
+                              href="/app/config/custos"
+                              className="font-medium text-accent-ink hover:underline"
+                            >
+                              (incluir custos / taxas)
+                            </Link>
+                          </span>
+                        )}
                   </div>
                 </div>
               </div>
+
+              {/* B9: Breakdown detalhado do Lucro Líquido (Bruto − Taxa cartão − Imposto − Comissões − Custos = Lucro) */}
+              {isDono &&
+                payload.taxas &&
+                (payload.taxas.taxa_cartao_centavos > 0 ||
+                  payload.taxas.imposto_centavos > 0 ||
+                  temCustosFixos ||
+                  payload.taxas.imposto_percentual > 0 ||
+                  payload.taxas.taxa_cartao_percentual > 0) && (
+                  <div className="rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-calm sm:px-5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-ink">
+                        Demonstrativo do lucro líquido (B9)
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {payload.taxas.descontar_taxas_antes_comissao && (
+                          <span className="rounded-full border border-info-border bg-info-bg px-2 py-0.5 text-[10px] font-semibold text-info-ink">
+                            Taxas descontadas antes da comissão
+                          </span>
+                        )}
+                        <Link
+                          href="/app/config/custos"
+                          className="text-[11px] font-semibold text-accent-ink hover:underline"
+                        >
+                          Ajustar taxas %
+                        </Link>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs tabular-nums">
+                      <span className="font-semibold text-ink">
+                        Bruto {formatBRL(fatTotal)}
+                      </span>
+                      <span className="text-ink-muted">−</span>
+                      <span className="text-ink-muted">
+                        Taxa cartão ({payload.taxas.taxa_cartao_percentual}%){" "}
+                        <strong className="text-ink">
+                          {formatBRL(payload.taxas.taxa_cartao_centavos)}
+                        </strong>
+                      </span>
+                      <span className="text-ink-muted">−</span>
+                      <span className="text-ink-muted">
+                        Imposto ({payload.taxas.imposto_percentual}%){" "}
+                        <strong className="text-ink">
+                          {formatBRL(payload.taxas.imposto_centavos)}
+                        </strong>
+                      </span>
+                      <span className="text-ink-muted">−</span>
+                      <span className="text-ink-muted">
+                        Comissões{" "}
+                        <strong className="text-ink">
+                          {formatBRL(payload.taxas.comissao_efetiva_centavos)}
+                        </strong>
+                      </span>
+                      <span className="text-ink-muted">−</span>
+                      <span className="text-ink-muted">
+                        Custos fixos{" "}
+                        <strong className="text-ink">
+                          {formatBRL(custosPeriodo)}
+                        </strong>
+                      </span>
+                      <span className="text-ink-muted">=</span>
+                      <span
+                        className={`font-bold ${
+                          lucroNegativo ? "text-danger-ink" : "text-success-ink"
+                        }`}
+                      >
+                        {lucroNegativo ? "−" : ""}
+                        {formatBRL(Math.abs(lucroLiquido))}
+                      </span>
+                    </div>
+                  </div>
+                )}
 
               {/* Linha 2: Métricas operacionais neutras (sem Dinheiro na mesa) */}
               <div className="grid gap-3.5 sm:grid-cols-2">

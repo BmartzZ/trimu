@@ -19,6 +19,8 @@ import {
 } from "@/lib/constants";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
+import { ModalConfirmarExclusao } from "@/components/ui/ModalConfirmarExclusao";
+import { TaxasImpostosCard } from "@/components/config/TaxasImpostosCard";
 import type { CategoriaCustoFixo, CustoFixo } from "@/types/database";
 
 export function CustosFixosManager() {
@@ -29,6 +31,9 @@ export function CustosFixosManager() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const custoParaExcluir = confirmDeleteId
+    ? custos.find((c) => c.id === confirmDeleteId) ?? null
+    : null;
 
   // Formulário (novo ou edição)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -463,35 +468,15 @@ export function CustosFixosManager() {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    {confirmDeleteId === c.id ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyId === c.id}
-                          onClick={() => excluirCusto(c)}
-                          className="h-8 rounded-lg bg-danger-ink px-2.5 text-[11px] font-bold text-canvas disabled:opacity-60 cursor-pointer"
-                        >
-                          Excluir?
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="h-8 rounded-lg border border-border-subtle px-2 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
-                        >
-                          Não
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busyId === c.id}
-                        onClick={() => setConfirmDeleteId(c.id)}
-                        title="Excluir custo"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-ink-muted hover:border-danger-border hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === c.id}
+                      onClick={() => setConfirmDeleteId(c.id)}
+                      title="Excluir custo"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-ink-muted hover:border-danger-border hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               );
@@ -499,6 +484,30 @@ export function CustosFixosManager() {
           </div>
         )}
       </section>
+
+      {/* B9: Taxas percentuais e impostos */}
+      <TaxasImpostosCard />
+
+      {/* S4: Confirmação explícita contra exclusão acidental */}
+      <ModalConfirmarExclusao
+        open={Boolean(custoParaExcluir)}
+        titulo="Excluir custo fixo"
+        descricao="Este custo deixará de ser descontado no cálculo do Lucro líquido no Painel de Controle."
+        itens={
+          custoParaExcluir
+            ? [
+                `${custoParaExcluir.nome} (${formatBRL(custoParaExcluir.valor_mensal_centavos)}/mês)`,
+              ]
+            : []
+        }
+        modoConfirmacao="checkbox"
+        textoBotaoConfirmar="Excluir custo"
+        busy={Boolean(custoParaExcluir && busyId === custoParaExcluir.id)}
+        onClose={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          if (custoParaExcluir) void excluirCusto(custoParaExcluir);
+        }}
+      />
     </div>
   );
 }
