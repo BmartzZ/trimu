@@ -60,5 +60,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  await supabase.from("audit_logs").insert({
+    barbearia_id: ctx.barbearia.id,
+    usuario_id: ctx.userId,
+    entidade: "servicos",
+    entidade_id: servico.id,
+    acao: "servico_criado",
+    antes: null,
+    depois: {
+      nome: servico.nome,
+      tipo: servico.tipo,
+      preco_centavos: servico.preco_centavos,
+      preco_custo: servico.preco_custo,
+      comissao_valor_fixo: servico.comissao_valor_fixo,
+    },
+    motivo: `Item "${servico.nome}" criado no catálogo`,
+  });
+
   return NextResponse.json({ servico }, { status: 201 });
 }

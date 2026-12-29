@@ -59,6 +59,13 @@ export async function PATCH(
   }
 
   const supabase = await createClient();
+  const { data: before } = await supabase
+    .from("planos_clube")
+    .select("nome, valor_mensal, validade_dias, servicos_incluidos, ativo")
+    .eq("id", id)
+    .eq("barbearia_id", ctx.barbearia.id)
+    .maybeSingle();
+
   const { data: plano, error } = await supabase
     .from("planos_clube")
     .update(updatePayload)
@@ -73,6 +80,27 @@ export async function PATCH(
   if (!plano) {
     return NextResponse.json({ error: "Plano não encontrado." }, { status: 404 });
   }
+
+  await supabase.from("audit_logs").insert({
+    barbearia_id: ctx.barbearia.id,
+    usuario_id: ctx.userId,
+    entidade: "planos_clube",
+    entidade_id: plano.id,
+    acao: "plano_editado",
+    antes: before ?? null,
+    depois: {
+      nome: plano.nome,
+      valor_mensal: Number(plano.valor_mensal),
+      validade_dias: plano.validade_dias,
+      ativo: plano.ativo,
+    },
+    motivo:
+      parsed.data.ativo === false && before?.ativo === true
+        ? `Plano "${plano.nome}" arquivado`
+        : parsed.data.ativo === true && before?.ativo === false
+          ? `Plano "${plano.nome}" reativado`
+          : `Plano "${plano.nome}" atualizado`,
+  });
 
   return NextResponse.json({
     plano: { ...plano, valor_mensal: Number(plano.valor_mensal) },

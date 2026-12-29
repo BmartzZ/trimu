@@ -89,6 +89,13 @@ export async function PATCH(
   }
 
   const supabase = await createClient();
+  const { data: before } = await supabase
+    .from("servicos")
+    .select("nome, tipo, preco_centavos, preco_custo, comissao_valor_fixo, ativo")
+    .eq("id", id)
+    .eq("barbearia_id", ctx.barbearia.id)
+    .maybeSingle();
+
   let query = supabase
     .from("servicos")
     .update(updatePayload)
@@ -117,6 +124,24 @@ export async function PATCH(
   if (!servico) {
     return NextResponse.json({ error: "Item não encontrado." }, { status: 404 });
   }
+
+  await supabase.from("audit_logs").insert({
+    barbearia_id: ctx.barbearia.id,
+    usuario_id: ctx.userId,
+    entidade: "servicos",
+    entidade_id: servico.id,
+    acao: "servico_editado",
+    antes: before ?? null,
+    depois: {
+      nome: servico.nome,
+      tipo: servico.tipo,
+      preco_centavos: servico.preco_centavos,
+      preco_custo: servico.preco_custo,
+      comissao_valor_fixo: servico.comissao_valor_fixo,
+      ativo: servico.ativo,
+    },
+    motivo: `Item "${servico.nome}" atualizado`,
+  });
 
   return NextResponse.json({ servico });
 }

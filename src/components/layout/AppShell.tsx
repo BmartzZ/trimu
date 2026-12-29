@@ -12,6 +12,7 @@ import {
   Copy,
   Crown,
   ExternalLink,
+  History,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -384,6 +385,12 @@ export function AppShell({
               icon: ShieldCheck,
               exact: true,
             },
+            {
+              href: "/app/auditoria",
+              label: "Auditoria",
+              icon: History,
+              exact: true,
+            },
           ],
         },
       ]
@@ -457,6 +464,7 @@ export function AppShell({
         { href: "/app/clube", label: "Clube", icon: Crown, exact: true },
         { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
         { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck, exact: true },
+        { href: "/app/auditoria", label: "Auditoria", icon: History, exact: true },
       ]
     : [];
 

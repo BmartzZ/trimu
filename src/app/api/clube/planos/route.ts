@@ -105,6 +105,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  await supabase.from("audit_logs").insert({
+    barbearia_id: ctx.barbearia.id,
+    usuario_id: ctx.userId,
+    entidade: "planos_clube",
+    entidade_id: plano.id,
+    acao: "plano_criado",
+    antes: null,
+    depois: {
+      nome: plano.nome,
+      valor_mensal: Number(plano.valor_mensal),
+      validade_dias: plano.validade_dias,
+      servicos_incluidos: plano.servicos_incluidos,
+    },
+    motivo: `Plano "${plano.nome}" criado`,
+  });
+
   return NextResponse.json(
     { plano: { ...plano, valor_mensal: Number(plano.valor_mensal) } },
     { status: 201 }
