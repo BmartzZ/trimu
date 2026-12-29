@@ -17,6 +17,7 @@ import {
 } from "@/lib/slots";
 import type {
   Barbearia,
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   StatusAgendamento,
@@ -28,7 +29,13 @@ const agendarSchema = z.object({
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
   inicioIso: z.string().datetime({ message: "Horário inválido." }),
   nome: z.string().trim().min(2, "Informe seu nome."),
-  email: z.string().trim().toLowerCase().email("Informe um e-mail válido."),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Informe um e-mail válido.")
+    .optional()
+    .or(z.literal("")),
   telefone: z.string().trim().min(10, "Informe um WhatsApp válido com DDD."),
   origem: z
     .enum(["instagram", "google", "ads", "porta", "indicacao", "nao_informada"])
@@ -137,7 +144,7 @@ export async function POST(
   const dayOfWeek = getDayOfWeekFromDateStr(d.data);
   const { startIso, endIso } = getUtcRangeForLocalDate(d.data, barbearia.fuso_horario);
 
-  const [{ data: horLoja }, { data: horBarbs }, { data: bloqueios }, { data: ags }] =
+  const [{ data: horLoja }, { data: horBarbs }, { data: bloqueios }, { data: ags }, { data: excecaoDia }] =
     await Promise.all([
       admin
         .from("horarios_barbearia")
@@ -165,6 +172,12 @@ export async function POST(
         .in("status", ["agendado", "concluido"])
         .lt("inicio", endIso)
         .gt("fim", startIso),
+      admin
+        .from("excecoes_calendario")
+        .select("*")
+        .eq("barbearia_id", barbearia.id)
+        .eq("data", d.data)
+        .maybeSingle<ExcecaoCalendario>(),
     ]);
 
   const horBarbMap = new Map(
@@ -199,6 +212,7 @@ export async function POST(
       horarioLoja: horLoja ?? undefined,
       horarioBarbeiro: horBarbMap.get(id),
       bloqueios: barbBloqs,
+      excecao: excecaoDia ?? null,
     });
 
     const slots = computeAvailableSlotsForBarber({
@@ -247,7 +261,7 @@ export async function POST(
         p_origem_cliente: d.origem,
         p_token_cancelamento_hash: cancelTokenHash,
         p_observacoes: d.observacoes ?? null,
-        p_cliente_email: d.email,
+        p_cliente_email: d.email ? d.email : null,
       }
     );
 
@@ -300,17 +314,19 @@ export async function POST(
   );
   const cancelUrl = `${appUrl}/${barbearia.slug}/cancelar/${cancelToken}`;
 
-  const emailRes = await sendBookingConfirmationEmail({
-    to: d.email,
-    barbeariaNome: barbearia.nome,
-    clienteNome: d.nome,
-    servicoNome: String(rpcResult.servico_nome ?? "Atendimento"),
-    barbeiroNome: String(rpcResult.barbeiro_nome ?? "Barbeiro"),
-    dataLabel: formatDateShortPt(d.data, barbearia.fuso_horario),
-    horaLabel: horaLocal,
-    precoCentavos: Number(rpcResult.preco_servico_centavos ?? 0),
-    cancelUrl,
-  });
+  const emailRes = d.email
+    ? await sendBookingConfirmationEmail({
+        to: d.email,
+        barbeariaNome: barbearia.nome,
+        clienteNome: d.nome,
+        servicoNome: String(rpcResult.servico_nome ?? "Atendimento"),
+        barbeiroNome: String(rpcResult.barbeiro_nome ?? "Barbeiro"),
+        dataLabel: formatDateShortPt(d.data, barbearia.fuso_horario),
+        horaLabel: horaLocal,
+        precoCentavos: Number(rpcResult.preco_servico_centavos ?? 0),
+        cancelUrl,
+      })
+    : { sent: false };
 
   return NextResponse.json(
     {

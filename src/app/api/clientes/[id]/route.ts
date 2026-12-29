@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { normalizePhoneBR } from "@/lib/phone";
+import { isInternationalPhone, normalizePhoneBR } from "@/lib/phone";
 import type { FormaPagamento, OrigemCliente, StatusAgendamento } from "@/types/database";
 
 const updateSchema = z.object({
   nome: z.string().trim().min(2, "Informe um nome válido.").max(100),
-  telefone_whatsapp: z.string().trim().min(10, "Informe um WhatsApp válido com DDD."),
+  telefone_whatsapp: z.string().trim().max(30).optional().or(z.literal("")),
+  sem_contato: z.boolean().optional(),
   email: z
     .string()
     .trim()
@@ -49,7 +50,7 @@ export async function GET(
     supabase
       .from("clientes")
       .select(
-        "id, nome, email, telefone_whatsapp, origem_inicial, observacoes, created_at"
+        "id, nome, email, telefone_whatsapp, sem_contato, origem_inicial, observacoes, created_at"
       )
       .eq("id", id)
       .eq("barbearia_id", ctx.barbearia.id)
@@ -134,12 +135,22 @@ export async function PATCH(
     );
   }
 
-  const phoneNorm = normalizePhoneBR(parsed.data.telefone_whatsapp);
-  if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
-    return NextResponse.json(
-      { error: "Informe um WhatsApp válido com DDD." },
-      { status: 400 }
-    );
+  const isSemContato = Boolean(parsed.data.sem_contato);
+  let phoneNorm: string | null = null;
+  let phoneDisplay = "";
+  if (!isSemContato) {
+    const rawTel = (parsed.data.telefone_whatsapp ?? "").trim();
+    phoneNorm = rawTel ? normalizePhoneBR(rawTel) : "";
+    if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
+      return NextResponse.json(
+        {
+          error:
+            "Informe um WhatsApp válido (DDD ou +código do país, 10 a 15 dígitos).",
+        },
+        { status: 400 }
+      );
+    }
+    phoneDisplay = isInternationalPhone(rawTel) ? `+${phoneNorm}` : rawTel;
   }
 
   const supabase = await createClient();
@@ -147,8 +158,9 @@ export async function PATCH(
     .from("clientes")
     .update({
       nome: parsed.data.nome,
-      telefone_whatsapp: parsed.data.telefone_whatsapp,
+      telefone_whatsapp: phoneDisplay,
       telefone_normalizado: phoneNorm,
+      sem_contato: isSemContato,
       email: parsed.data.email ? parsed.data.email : null,
       origem_inicial: parsed.data.origem_inicial,
       observacoes: parsed.data.observacoes ? parsed.data.observacoes : null,

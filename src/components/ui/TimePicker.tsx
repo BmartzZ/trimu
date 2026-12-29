@@ -19,7 +19,18 @@ interface TimePickerProps {
 }
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+function maskTimeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+/**
+ * Seletor híbrido (F4): permite digitar HH:MM diretamente com máscara e validação
+ * OU clicar no ícone de relógio para escolher nos dropdowns/atalhos.
+ */
 export function TimePicker({
   value,
   onChange,
@@ -29,35 +40,38 @@ export function TimePicker({
   variant = "default",
   className = "",
 }: TimePickerProps) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const hourListRef = useRef<HTMLDivElement>(null);
   const minListRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
     openUp: boolean;
   } | null>(null);
 
-  const safeVal = /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : "09:00";
+  const safeVal = TIME_RE.test(value) ? value : "09:00";
   const [selH, selM] = safeVal.split(":");
+  const displayVal = draft !== null ? draft : safeVal;
 
   const minutes = Array.from(
     { length: Math.floor(60 / minuteStep) },
     (_, i) => String(i * minuteStep).padStart(2, "0")
   );
-  // Garante que um minuto exato fora do passo ainda apareça selecionado
   if (!minutes.includes(selM)) {
     minutes.push(selM);
     minutes.sort();
   }
 
   useLayoutEffect(() => {
-    if (!open || !triggerRef.current) return;
+    if (!open || !containerRef.current) return;
 
     function updatePosition() {
-      const el = triggerRef.current;
+      const el = containerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const popWidth = 178;
@@ -81,7 +95,6 @@ export function TimePicker({
     };
   }, [open]);
 
-  // Centraliza a hora/minuto atual ao abrir o popover
   useEffect(() => {
     if (!open) return;
     const raf = requestAnimationFrame(() => {
@@ -101,7 +114,7 @@ export function TimePicker({
     function handleClickOutside(e: MouseEvent) {
       const target = e.target as Node;
       if (
-        triggerRef.current?.contains(target) ||
+        containerRef.current?.contains(target) ||
         popRef.current?.contains(target)
       ) {
         return;
@@ -112,7 +125,7 @@ export function TimePicker({
     function handleKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setOpen(false);
-        triggerRef.current?.focus();
+        inputRef.current?.focus();
       }
     }
 
@@ -124,38 +137,109 @@ export function TimePicker({
     };
   }, [open]);
 
+  function handleTypedChange(raw: string) {
+    const masked = maskTimeInput(raw);
+    setDraft(masked);
+    if (TIME_RE.test(masked)) {
+      setInvalid(false);
+      onChange(masked);
+    } else if (masked.length === 5) {
+      setInvalid(true);
+    } else {
+      setInvalid(false);
+    }
+  }
+
+  function commitTyped() {
+    if (draft === null) return;
+    const digits = draft.replace(/\D/g, "");
+    if (TIME_RE.test(draft)) {
+      onChange(draft);
+      setInvalid(false);
+      setDraft(null);
+      return;
+    }
+    // Completa formatos curtos tipo "9" -> "09:00", "14" -> "14:00", "930" -> "09:30"
+    if (digits.length === 1 || digits.length === 2) {
+      const hh = digits.padStart(2, "0");
+      const candidate = `${hh}:00`;
+      if (TIME_RE.test(candidate)) {
+        onChange(candidate);
+        setInvalid(false);
+        setDraft(null);
+        return;
+      }
+    } else if (digits.length === 3) {
+      const candidate = `0${digits[0]}:${digits.slice(1)}`;
+      if (TIME_RE.test(candidate)) {
+        onChange(candidate);
+        setInvalid(false);
+        setDraft(null);
+        return;
+      }
+    }
+    setInvalid(false);
+    setDraft(null);
+  }
+
   const variantClass =
     variant === "lunch"
-      ? "border-lunch-border bg-surface-elevated text-ink hover:border-lunch-ink/50"
+      ? "border-lunch-border bg-surface-elevated text-ink focus-within:border-lunch-ink/70"
       : variant === "dinner"
-        ? "border-dinner-border bg-surface-elevated text-ink hover:border-dinner-ink/50"
-        : "border-border-subtle bg-input text-ink hover:border-accent/50";
+        ? "border-dinner-border bg-surface-elevated text-ink focus-within:border-dinner-ink/70"
+        : "border-border-subtle bg-input text-ink focus-within:border-accent";
 
   const sizeClass =
     size === "sm"
-      ? "h-8 min-w-[74px] rounded-md px-2 text-xs"
-      : "h-10 min-w-[92px] rounded-lg px-2.5 text-sm";
+      ? "h-8 min-w-[78px] rounded-md px-2 text-xs"
+      : "h-10 min-w-[96px] rounded-lg px-2.5 text-sm";
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => !disabled && setOpen((v) => !v)}
-        className={`inline-flex items-center justify-between gap-1.5 border font-medium tabular-nums transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${sizeClass} ${variantClass} ${
-          open ? "border-accent ring-2 ring-accent/20" : ""
+      <div
+        ref={containerRef}
+        className={`inline-flex items-center justify-between gap-1 border font-medium tabular-nums transition focus-within:ring-2 focus-within:ring-accent/20 ${sizeClass} ${
+          invalid ? "border-danger-ink" : variantClass
+        } ${open ? "border-accent ring-2 ring-accent/20" : ""} ${
+          disabled ? "cursor-not-allowed opacity-60" : ""
         } ${className}`}
       >
-        <span>{safeVal}</span>
-        <Clock
-          className={`shrink-0 ${size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5"} ${
-            open ? "text-accent" : "text-ink-muted"
-          }`}
+        <input
+          ref={inputRef}
+          type="text"
+          inputMode="numeric"
+          disabled={disabled}
+          value={displayVal}
+          maxLength={5}
+          placeholder="HH:MM"
+          aria-label="Horário (digite HH:MM)"
+          onChange={(e) => handleTypedChange(e.target.value)}
+          onBlur={commitTyped}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              commitTyped();
+            } else if (e.key === "ArrowDown" && !open) {
+              setOpen(true);
+            }
+          }}
+          className="w-full min-w-0 bg-transparent text-left font-medium tabular-nums text-ink focus:outline-none disabled:cursor-not-allowed"
         />
-      </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label="Abrir seletor de horários"
+          onClick={() => !disabled && setOpen((v) => !v)}
+          className="flex shrink-0 items-center justify-center rounded p-0.5 text-ink-muted hover:text-accent cursor-pointer disabled:cursor-not-allowed"
+        >
+          <Clock
+            className={`${size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5"} ${
+              open ? "text-accent" : ""
+            }`}
+          />
+        </button>
+      </div>
 
       {open &&
         coords &&
@@ -194,7 +278,11 @@ export function TimePicker({
                       key={h}
                       type="button"
                       data-active={active}
-                      onClick={() => onChange(`${h}:${selM}`)}
+                      onClick={() => {
+                        setDraft(null);
+                        setInvalid(false);
+                        onChange(`${h}:${selM}`);
+                      }}
                       className={`flex h-8 w-full items-center justify-center rounded-lg text-xs tabular-nums transition cursor-pointer ${
                         active
                           ? "bg-accent font-bold text-on-accent"
@@ -219,6 +307,8 @@ export function TimePicker({
                       type="button"
                       data-active={active}
                       onClick={() => {
+                        setDraft(null);
+                        setInvalid(false);
                         onChange(`${selH}:${m}`);
                         setOpen(false);
                       }}

@@ -1,8 +1,26 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { onlyDigits } from "@/lib/phone";
+import { isInternationalPhone, normalizePhoneBR, onlyDigits } from "@/lib/phone";
 import type { OrigemCliente } from "@/types/database";
+
+const novoClienteSchema = z.object({
+  nome: z.string().trim().min(2, "Informe o nome do cliente.").max(120),
+  telefone_whatsapp: z.string().trim().max(30).optional().or(z.literal("")),
+  sem_contato: z.boolean().optional().default(false),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Informe um e-mail válido.")
+    .optional()
+    .or(z.literal("")),
+  origem_inicial: z
+    .enum(["instagram", "google", "ads", "porta", "indicacao", "nao_informada"])
+    .default("porta"),
+  observacoes: z.string().trim().max(500).nullable().optional(),
+});
 
 export async function GET(request: Request) {
   const ctx = await getSessionContext();
@@ -27,7 +45,7 @@ export async function GET(request: Request) {
     supabase
       .from("clientes")
       .select(
-        "id, nome, email, telefone_whatsapp, telefone_normalizado, origem_inicial, observacoes, created_at"
+        "id, nome, email, telefone_whatsapp, telefone_normalizado, sem_contato, origem_inicial, observacoes, created_at"
       )
       .eq("barbearia_id", ctx.barbearia.id)
       .order("nome", { ascending: true }),
@@ -101,7 +119,8 @@ export async function GET(request: Request) {
       nome: c.nome,
       email: (c.email as string | null) ?? null,
       telefone_whatsapp: c.telefone_whatsapp,
-      telefone_normalizado: c.telefone_normalizado,
+      telefone_normalizado: (c.telefone_normalizado as string | null) ?? null,
+      sem_contato: Boolean((c as { sem_contato?: boolean }).sem_contato),
       origem_inicial: c.origem_inicial as OrigemCliente,
       observacoes: (c.observacoes as string | null) ?? null,
       total_visitas: st?.totalVisitas ?? 0,
@@ -132,7 +151,8 @@ export async function GET(request: Request) {
 
     if (q) {
       const matchNome = c.nome.toLowerCase().includes(q);
-      const matchTel = qDigits.length >= 2 && c.telefone_normalizado.includes(qDigits);
+      const matchTel =
+        qDigits.length >= 2 && (c.telefone_normalizado ?? "").includes(qDigits);
       const matchEmail = (c.email ?? "").toLowerCase().includes(q);
       if (!matchNome && !matchTel && !matchEmail) return false;
     }
@@ -144,4 +164,106 @@ export async function GET(request: Request) {
     contadores,
     clientes: filtrados,
   });
+}
+
+export async function POST(request: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
+  if (ctx.perfil.papel !== "dono") {
+    return NextResponse.json(
+      { error: "Acesso restrito ao dono." },
+      { status: 403 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+  }
+
+  const parsed = novoClienteSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Verifique os dados informados." },
+      { status: 400 }
+    );
+  }
+
+  const d = parsed.data;
+  let telefoneNorm: string | null = null;
+  let telefoneDisplay = "";
+
+  if (!d.sem_contato) {
+    if (!d.telefone_whatsapp) {
+      return NextResponse.json(
+        { error: "Informe o WhatsApp ou marque 'Cliente sem contato'." },
+        { status: 400 }
+      );
+    }
+    telefoneNorm = normalizePhoneBR(d.telefone_whatsapp);
+    if (!/^[0-9]{10,15}$/.test(telefoneNorm)) {
+      return NextResponse.json(
+        {
+          error:
+            "Informe um WhatsApp válido com DDD ou código do país (+XX, 10 a 15 dígitos).",
+        },
+        { status: 400 }
+      );
+    }
+    telefoneDisplay = isInternationalPhone(d.telefone_whatsapp)
+      ? `+${telefoneNorm}`
+      : telefoneNorm;
+  }
+
+  const supabase = await createClient();
+
+  if (telefoneNorm) {
+    const { data: dup } = await supabase
+      .from("clientes")
+      .select("id, nome")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("telefone_normalizado", telefoneNorm)
+      .maybeSingle();
+
+    if (dup) {
+      return NextResponse.json(
+        { error: `Já existe um cliente cadastrado com este número: ${dup.nome}.` },
+        { status: 409 }
+      );
+    }
+  }
+
+  const { data: criado, error } = await supabase
+    .from("clientes")
+    .insert({
+      barbearia_id: ctx.barbearia.id,
+      nome: d.nome,
+      telefone_whatsapp: telefoneDisplay,
+      telefone_normalizado: telefoneNorm,
+      sem_contato: d.sem_contato,
+      email: d.email ? d.email : null,
+      origem_inicial: d.origem_inicial,
+      observacoes: d.observacoes?.trim() || null,
+    })
+    .select("*")
+    .single();
+
+  if (error) {
+    const msg =
+      error.code === "23505"
+        ? "Este número já está cadastrado para outro cliente."
+        : (error.message ?? "").toLowerCase().includes("sem_contato")
+          ? "Execute a migration 0015_onda1_quickwins.sql no SQL Editor do Supabase."
+          : error.message;
+    return NextResponse.json(
+      { error: msg },
+      { status: error.code === "23505" ? 409 : 500 }
+    );
+  }
+
+  return NextResponse.json({ cliente: criado }, { status: 201 });
 }

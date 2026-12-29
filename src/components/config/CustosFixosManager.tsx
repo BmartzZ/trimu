@@ -194,17 +194,23 @@ export function CustosFixosManager() {
         </div>
       )}
 
-      {/* Resumo visual */}
+      {/* Resumo visual (F6: nunca pisca R$ 0,00 enquanto carrega) */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-accent/35 bg-accent-soft/55 p-4 shadow-calm">
           <p className="text-xs font-medium text-accent-ink">
             Total mensal (ativos)
           </p>
-          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-accent-ink">
-            {formatBRL(totalMensalCentavos)}
-          </p>
+          {loading ? (
+            <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-accent/20" />
+          ) : (
+            <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-accent-ink">
+              {formatBRL(totalMensalCentavos)}
+            </p>
+          )}
           <p className="mt-1 text-[11px] text-ink-muted">
-            Descontado inteiro no filtro &ldquo;Este mês&rdquo;
+            {loading
+              ? "Carregando..."
+              : "Descontado inteiro no filtro \"Este mês\""}
           </p>
         </div>
 
@@ -212,11 +218,15 @@ export function CustosFixosManager() {
           <p className="text-xs font-medium text-ink-muted">
             Fatia semanal (7 dias)
           </p>
-          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-ink">
-            {formatBRL(equivalenteSemanalCentavos)}
-          </p>
+          {loading ? (
+            <div className="mt-2 h-7 w-24 animate-pulse rounded-lg bg-surface-muted" />
+          ) : (
+            <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-ink">
+              {formatBRL(equivalenteSemanalCentavos)}
+            </p>
+          )}
           <p className="mt-1 text-[11px] text-ink-muted">
-            Descontado automaticamente na semana
+            {loading ? "Carregando..." : "Descontado automaticamente na semana"}
           </p>
         </div>
 
@@ -224,11 +234,15 @@ export function CustosFixosManager() {
           <p className="text-xs font-medium text-ink-muted">
             Custo por dia (÷ 30)
           </p>
-          <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-ink">
-            {formatBRL(equivalenteDiarioCentavos)}
-          </p>
+          {loading ? (
+            <div className="mt-2 h-7 w-20 animate-pulse rounded-lg bg-surface-muted" />
+          ) : (
+            <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-ink">
+              {formatBRL(equivalenteDiarioCentavos)}
+            </p>
+          )}
           <p className="mt-1 text-[11px] text-ink-muted">
-            Usado em períodos personalizados
+            {loading ? "Carregando..." : "Usado em períodos personalizados"}
           </p>
         </div>
       </div>

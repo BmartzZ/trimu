@@ -11,6 +11,7 @@ import {
 import type {
   Barbearia,
   Barbeiro,
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   StatusAgendamento,
@@ -102,7 +103,7 @@ export async function GET(
   const { startIso, endIso } = getUtcRangeForLocalDate(data, barbearia.fuso_horario);
   const barbeiroIds = barbeiros.map((b) => b.id);
 
-  const [{ data: horLoja }, { data: horBarbs }, { data: bloqueios }, { data: ags }] =
+  const [{ data: horLoja }, { data: horBarbs }, { data: bloqueios }, { data: ags }, { data: excecaoDia }] =
     await Promise.all([
       admin
         .from("horarios_barbearia")
@@ -130,6 +131,12 @@ export async function GET(
         .in("status", ["agendado", "concluido"])
         .lt("inicio", endIso)
         .gt("fim", startIso),
+      admin
+        .from("excecoes_calendario")
+        .select("*")
+        .eq("barbearia_id", barbearia.id)
+        .eq("data", data)
+        .maybeSingle<ExcecaoCalendario>(),
     ]);
 
   const horBarbMap = new Map(
@@ -168,6 +175,7 @@ export async function GET(
       horarioLoja: horLoja ?? undefined,
       horarioBarbeiro: horBarbMap.get(b.id),
       bloqueios: barbBloqs,
+      excecao: excecaoDia ?? null,
     });
 
     const freeSlots = computeAvailableSlotsForBarber({

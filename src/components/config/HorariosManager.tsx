@@ -15,6 +15,7 @@ import {
 import { DIAS_SEMANA, normalizeTimeHHMM } from "@/lib/dates";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { Switch } from "@/components/ui/Switch";
+import { ExcecoesCalendarioCard } from "@/components/config/ExcecoesCalendarioCard";
 import type { Barbeiro, HorarioBarbearia, HorarioBarbeiro } from "@/types/database";
 
 interface DiaState {
@@ -597,6 +598,8 @@ export function HorariosManager({
           </button>
         </div>
       </div>
+
+      {isBarbearia && <ExcecoesCalendarioCard />}
     </div>
   );
 }

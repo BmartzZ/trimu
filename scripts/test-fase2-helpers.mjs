@@ -11,6 +11,11 @@ import {
   centavosToDecimalString,
 } from "../src/lib/money-half-up.ts";
 import { sugerirCategoriaServico } from "../src/lib/service-categories.ts";
+import {
+  formatPhoneBR,
+  isInternationalPhone,
+  normalizePhoneBR,
+} from "../src/lib/phone.ts";
 
 // 1) Testes clássicos IEEE-754 onde Math.round(x * 100) erra
 assert.equal(roundHalfUpDecimalString("1.005"), "1.01");
@@ -173,4 +178,16 @@ assert.equal(comExtras.comissaoServicoCentavos, 2400);
 assert.equal(comExtras.comissaoExtrasCentavos, 960);
 assert.equal(comExtras.comissaoTotalCentavos, 3360);
 
-console.log("✅ Todos os testes de money-half-up, sugerirCategoriaServico e calcularComandaHalfUp passaram!");
+// 6) Prompt 4 (B11) — Telefones internacionais (12–15 dígitos) preservados sem corte!
+assert.equal(normalizePhoneBR("(11) 98765-4321"), "5511987654321");
+assert.equal(formatPhoneBR("5511987654321"), "(11) 98765-4321");
+assert.equal(normalizePhoneBR("+351 912 345 678"), "351912345678");
+assert.equal(isInternationalPhone("+351912345678"), true);
+assert.equal(formatPhoneBR("+351912345678"), "+351912345678");
+assert.equal(normalizePhoneBR("+44 7700 900123"), "447700900123");
+assert.equal(formatPhoneBR("447700900123"), "+447700900123");
+assert.equal(normalizePhoneBR("+1 415 555 0199"), "14155550199");
+assert.equal(isInternationalPhone("+1 415 555 0199"), true);
+assert.equal(formatPhoneBR("+1 415 555 0199"), "+14155550199");
+
+console.log("✅ Todos os testes de money-half-up, sugerirCategoriaServico, calcularComandaHalfUp e phone (B11) passaram!");

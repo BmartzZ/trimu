@@ -237,7 +237,8 @@ export interface Cliente {
   barbearia_id: string;
   nome: string;
   telefone_whatsapp: string;
-  telefone_normalizado: string;
+  telefone_normalizado: string | null;
+  sem_contato?: boolean;
   origem_inicial: OrigemCliente;
   observacoes: string | null;
 }
@@ -299,6 +300,7 @@ export interface AgendamentoItem {
     id: string;
     nome: string;
     telefone_whatsapp: string;
+    sem_contato?: boolean;
     origem_inicial?: OrigemCliente;
   } | null;
 }

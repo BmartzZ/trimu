@@ -11,6 +11,7 @@ import {
   Pencil,
   Search,
   Upload,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -29,6 +30,7 @@ import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
 import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { Select } from "@/components/ui/Select";
 import { ModalImportarClientes } from "@/components/clientes/ModalImportarClientes";
+import { ModalNovoCliente } from "@/components/clientes/ModalNovoCliente";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
   FormaPagamento,
@@ -41,6 +43,7 @@ interface ClienteRow {
   nome: string;
   email: string | null;
   telefone_whatsapp: string;
+  sem_contato?: boolean;
   origem_inicial: OrigemCliente;
   observacoes: string | null;
   total_visitas: number;
@@ -115,6 +118,7 @@ export function ClientesView({
   // Modal de edição e histórico
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [novoOpen, setNovoOpen] = useState(false);
 
   useEffect(() => {
     if (isLoggingOut()) return;
@@ -184,14 +188,24 @@ export function ClientesView({
             Filtre por origem (ex.: Anúncios / Ads), edite cadastros, veja o histórico e resgate sumidos em 1 toque.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setImportOpen(true)}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-accent/45 bg-accent-soft px-4 text-xs font-bold text-accent-ink shadow-calm transition hover:bg-accent hover:text-on-accent cursor-pointer"
-        >
-          <Upload className="h-4 w-4" />
-          Importar clientes
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNovoOpen(true)}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent shadow-calm transition hover:bg-accent-hover cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            Novo cliente
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-accent/45 bg-accent-soft px-4 text-xs font-bold text-accent-ink shadow-calm transition hover:bg-accent hover:text-on-accent cursor-pointer"
+          >
+            <Upload className="h-4 w-4" />
+            Importar clientes
+          </button>
+        </div>
       </div>
 
       {/* Busca + filtros */}
@@ -350,8 +364,14 @@ export function ClientesView({
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
-                      {formatPhoneBR(c.telefone_whatsapp)} · Origem:{" "}
-                      {getOrigemLabel(c.origem_inicial)}
+                      {c.sem_contato || !c.telefone_whatsapp ? (
+                        <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium">
+                          Sem contato
+                        </span>
+                      ) : (
+                        formatPhoneBR(c.telefone_whatsapp)
+                      )}{" "}
+                      · Origem: {getOrigemLabel(c.origem_inicial)}
                     </p>
                     {c.observacoes && (
                       <p className="mt-1 truncate text-[11px] italic text-ink-muted/90">
@@ -382,15 +402,17 @@ export function ClientesView({
                         )}
                       </button>
                     )}
-                    <a
-                      href={buildWhatsAppUrl(c.telefone_whatsapp, msg)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-success-border bg-success-bg px-3 text-xs font-semibold text-success-ink hover:opacity-90"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      {c.status_retencao === "sumido" ? "Resgatar" : "WhatsApp"}
-                    </a>
+                    {!c.sem_contato && c.telefone_whatsapp && (
+                      <a
+                        href={buildWhatsAppUrl(c.telefone_whatsapp, msg)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-success-border bg-success-bg px-3 text-xs font-semibold text-success-ink hover:opacity-90"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        {c.status_retencao === "sumido" ? "Resgatar" : "WhatsApp"}
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -434,6 +456,14 @@ export function ClientesView({
           onImported={() => setRefreshTick((t) => t + 1)}
         />
       )}
+
+      {novoOpen && (
+        <ModalNovoCliente
+          open={novoOpen}
+          onClose={() => setNovoOpen(false)}
+          onCreated={() => setRefreshTick((t) => t + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -458,6 +488,7 @@ function ClienteDetalheModal({
 
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
+  const [semContato, setSemContato] = useState(false);
   const [email, setEmail] = useState("");
   const [origem, setOrigem] = useState<OrigemCliente>("nao_informada");
   const [observacoes, setObservacoes] = useState("");
@@ -481,6 +512,7 @@ function ClienteDetalheModal({
         const cli = json.cliente as {
           nome: string;
           telefone_whatsapp: string;
+          sem_contato?: boolean;
           email: string | null;
           origem_inicial: OrigemCliente;
           observacoes: string | null;
@@ -502,6 +534,7 @@ function ClienteDetalheModal({
         } else {
           setNome(cli.nome);
           setTelefone(formatPhoneBR(cli.telefone_whatsapp));
+          setSemContato(Boolean(cli.sem_contato) || !cli.telefone_whatsapp);
           setEmail(cli.email ?? "");
           setOrigem(cli.origem_inicial);
           setObservacoes(cli.observacoes ?? "");
@@ -537,7 +570,8 @@ function ClienteDetalheModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nome,
-          telefone_whatsapp: telefone,
+          telefone_whatsapp: semContato ? "" : telefone,
+          sem_contato: semContato,
           email: email.trim(),
           origem_inicial: origem,
           observacoes: observacoes.trim() || null,
@@ -651,14 +685,32 @@ function ClienteDetalheModal({
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-ink">WhatsApp</label>
+                    <label className="block text-xs font-medium text-ink">
+                      WhatsApp {semContato && "(dispensado)"}
+                    </label>
                     <input
-                      required
+                      required={!semContato}
+                      disabled={semContato}
                       type="tel"
-                      value={telefone}
+                      value={semContato ? "" : telefone}
                       onChange={(e) => setTelefone(formatPhoneBR(e.target.value))}
-                      className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none"
+                      placeholder={
+                        semContato ? "Cliente sem contato" : "(11) 99999-9999"
+                      }
+                      className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none disabled:opacity-55"
                     />
+                    <label className="flex items-center gap-1.5 pt-0.5 text-[11px] text-ink-muted cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={semContato}
+                        onChange={(e) => {
+                          setSemContato(e.target.checked);
+                          if (e.target.checked) setTelefone("");
+                        }}
+                        className="h-3.5 w-3.5 rounded accent-accent"
+                      />
+                      Sem contato
+                    </label>
                   </div>
                   <div className="space-y-1">
                     <label className="block text-xs font-medium text-ink">

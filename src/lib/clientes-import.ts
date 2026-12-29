@@ -364,13 +364,17 @@ export function processImportRows(
     seenInFile.add(normalized);
     if (avisoEmail) avisosEmail++;
     novos++;
+    // B11: preserva "+" para números internacionais (12–15 dígitos não-BR)
+    const isIntl =
+      telefoneRaw.trim().startsWith("+") && !normalized.startsWith("55") ||
+      (normalized.length >= 12 && !normalized.startsWith("55"));
     itens.push({
       linha,
       status: "novo",
       nome,
       telefone_raw: telefoneRaw,
       telefone_normalizado: normalized,
-      telefone_whatsapp: normalized,
+      telefone_whatsapp: isIntl ? `+${normalized}` : normalized,
       email,
       origem_inicial: origemInicial,
       observacoes,

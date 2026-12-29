@@ -65,6 +65,7 @@ export function ModalEncaixe({
 
   const [novoNome, setNovoNome] = useState("");
   const [novoTelefone, setNovoTelefone] = useState("");
+  const [semContato, setSemContato] = useState(false);
   const [origem, setOrigem] = useState<OrigemCliente>("porta");
   const [observacoes, setObservacoes] = useState("");
 
@@ -168,7 +169,9 @@ export function ModalEncaixe({
           hora,
           clienteId: clienteSelecionado?.id ?? null,
           clienteNome: clienteSelecionado ? null : (novoNome || busca).trim(),
-          clienteTelefone: clienteSelecionado ? null : novoTelefone,
+          clienteTelefone:
+            clienteSelecionado || semContato ? null : novoTelefone,
+          semContato: clienteSelecionado ? false : semContato,
           origemCliente: origem,
           observacoes: observacoes || null,
         }),
@@ -338,18 +341,35 @@ export function ModalEncaixe({
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-ink-muted">
-                    WhatsApp
+                    WhatsApp {semContato && "(dispensado)"}
                   </label>
                   <input
-                    required={!clienteSelecionado}
+                    required={!clienteSelecionado && !semContato}
+                    disabled={semContato}
                     type="tel"
-                    value={novoTelefone}
+                    value={semContato ? "" : novoTelefone}
                     onChange={(e) => setNovoTelefone(formatPhoneBR(e.target.value))}
-                    placeholder="(11) 99999-9999"
-                    className="h-10 w-full rounded-lg border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none"
+                    placeholder={
+                      semContato ? "Cliente sem contato" : "(11) 99999-9999"
+                    }
+                    className="h-10 w-full rounded-lg border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none disabled:opacity-55"
                   />
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={semContato}
+                  onChange={(e) => {
+                    setSemContato(e.target.checked);
+                    if (e.target.checked) setNovoTelefone("");
+                  }}
+                  className="h-4 w-4 rounded accent-accent"
+                />
+                <span>
+                  Cliente sem contato (cliente de porta — fora de envios de mensagem)
+                </span>
+              </label>
             </div>
           )}
 

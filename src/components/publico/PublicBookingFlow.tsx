@@ -203,7 +203,7 @@ export function PublicBookingFlow({
             data,
             inicioIso: selectedSlot.inicioIso,
             nome,
-            email,
+            email: email.trim() || undefined,
             telefone,
             origem,
             observacoes: observacoes || undefined,
@@ -249,10 +249,16 @@ export function PublicBookingFlow({
                 {barbearia.nome}
               </h1>
               {barbearia.endereco && (
-                <p className="flex items-center gap-1 truncate text-xs text-ink-muted">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
-                  {barbearia.endereco}
-                </p>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(barbearia.endereco)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Abrir endereço no mapa"
+                  className="mt-0.5 flex items-start gap-1 text-xs leading-snug text-ink-muted hover:text-accent-ink hover:underline"
+                >
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span className="break-words">{barbearia.endereco}</span>
+                </a>
               )}
             </div>
           </div>
@@ -659,7 +665,7 @@ export function PublicBookingFlow({
               <div>
                 <h2 className="text-lg font-bold text-ink">Seus dados</h2>
                 <p className="text-xs text-ink-muted">
-                  Informe nome, e-mail e WhatsApp — rápido e sem cadastro.
+                  Informe nome e WhatsApp — rápido e sem cadastro. E-mail é opcional.
                 </p>
               </div>
 
@@ -688,7 +694,7 @@ export function PublicBookingFlow({
 
               <div className="space-y-1.5">
                 <label htmlFor="cliEmail" className="block text-sm font-medium text-ink">
-                  E-mail
+                  E-mail <span className="font-normal text-ink-muted">(opcional)</span>
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -696,10 +702,9 @@ export function PublicBookingFlow({
                     id="cliEmail"
                     type="email"
                     autoComplete="email"
-                    required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="voce@email.com"
+                    placeholder="voce@email.com (opcional)"
                     className="h-12 w-full rounded-xl border border-border-subtle bg-input pl-10 pr-3.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                   />
                 </div>

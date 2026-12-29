@@ -14,6 +14,7 @@ const manualSchema = z.object({
   clienteId: z.string().uuid().optional().nullable(),
   clienteNome: z.string().trim().optional().nullable(),
   clienteTelefone: z.string().trim().optional().nullable(),
+  semContato: z.boolean().optional().default(false),
   origemCliente: z
     .enum(["instagram", "google", "ads", "porta", "indicacao", "nao_informada"])
     .default("porta"),
@@ -60,12 +61,17 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    phoneNorm = d.clienteTelefone ? normalizePhoneBR(d.clienteTelefone) : "";
-    if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
-      return NextResponse.json(
-        { error: "Informe um WhatsApp válido com DDD." },
-        { status: 400 }
-      );
+    if (!d.semContato) {
+      phoneNorm = d.clienteTelefone ? normalizePhoneBR(d.clienteTelefone) : "";
+      if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
+        return NextResponse.json(
+          {
+            error:
+              "Informe um WhatsApp válido (10 a 15 dígitos) ou marque 'Cliente sem contato'.",
+          },
+          { status: 400 }
+        );
+      }
     }
   }
 
@@ -83,11 +89,12 @@ export async function POST(request: Request) {
     p_inicio: inicioUtc.toISOString(),
     p_cliente_id: d.clienteId ?? null,
     p_cliente_nome: d.clienteNome ?? null,
-    p_cliente_telefone_raw: d.clienteTelefone ?? null,
-    p_cliente_telefone_norm: phoneNorm,
+    p_cliente_telefone_raw: d.semContato ? "" : (d.clienteTelefone ?? null),
+    p_cliente_telefone_norm: d.semContato ? null : phoneNorm,
     p_origem_cliente: d.origemCliente,
     p_token_cancelamento_hash: cancelTokenHash,
     p_observacoes: d.observacoes ?? null,
+    p_sem_contato: d.semContato,
   });
 
   if (error) {
@@ -102,7 +109,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Execute a migration 0004_agenda_e_publico.sql no SQL Editor do Supabase.",
+            "Execute a migration 0015_onda1_quickwins.sql no SQL Editor do Supabase.",
         },
         { status: 500 }
       );

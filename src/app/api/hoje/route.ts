@@ -12,6 +12,7 @@ import type {
   AgendamentoItem,
   Barbeiro,
   BloqueioAgenda,
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   Servico,
@@ -130,6 +131,7 @@ export async function GET(request: Request) {
     { data: horariosBarbeirosData },
     { data: bloqueiosData },
     { data: refConcluidosData },
+    { data: excecoesData },
   ] = await Promise.all([
     barbQuery,
     agsQuery,
@@ -151,6 +153,11 @@ export async function GET(request: Request) {
       .lt("inicio", endIso)
       .gt("fim", startIso),
     refConcluidosQuery,
+    supabase
+      .from("excecoes_calendario")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("data", dataRef),
   ]);
 
   const barbeiros = (barbeirosData ?? []) as Barbeiro[];
@@ -222,6 +229,7 @@ export async function GET(request: Request) {
     horariosLoja: (horariosLojaData ?? []) as HorarioBarbearia[],
     horariosBarbeiros: (horariosBarbeirosData ?? []) as HorarioBarbeiro[],
     bloqueios: (bloqueiosData ?? []) as BloqueioAgenda[],
+    excecoes: (excecoesData ?? []) as ExcecaoCalendario[],
     agendamentos: agendamentos.map((a) => ({
       barbeiro_id: a.barbeiro_id,
       inicio: a.inicio,

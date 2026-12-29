@@ -6,6 +6,7 @@ import {
   type TimeIntervalMs,
 } from "@/lib/slots";
 import type {
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   StatusAgendamento,
@@ -75,6 +76,7 @@ export function calcularPerdas(params: {
   horariosLoja: HorarioBarbearia[];
   horariosBarbeiros: HorarioBarbeiro[];
   bloqueios: { barbeiro_id: string | null; inicio: string; fim: string }[];
+  excecoes?: ExcecaoCalendario[];
   agendamentos: LossAppointmentInput[];
   /** Atendimentos concluídos de referência (últimos 30 dias) para ticket e duração média */
   referenciaConcluidos: { preco_servico_centavos: number; duracao_min: number }[];
@@ -90,6 +92,7 @@ export function calcularPerdas(params: {
     horariosLoja,
     horariosBarbeiros,
     bloqueios,
+    excecoes = [],
     agendamentos,
     referenciaConcluidos,
     servicosAtivos,
@@ -170,12 +173,17 @@ export function calcularPerdas(params: {
   let minutosVazios = 0;
   let slotsVazios = 0;
 
+  const excecoesByDate = new Map<string, ExcecaoCalendario>(
+    excecoes.map((ex) => [ex.data, ex])
+  );
+
   let cursorDate = startDate;
   let guard = 0;
   while (cursorDate <= endDate && guard < 370) {
     guard += 1;
     const dow = getDayOfWeekFromDateStr(cursorDate);
     const lojaDia = horariosLoja.find((h) => h.dia_semana === dow);
+    const excecaoDia = excecoesByDate.get(cursorDate) ?? null;
 
     for (const barbeiroId of barbeiroIds) {
       const escDia = horariosBarbeiros.find(
@@ -191,6 +199,7 @@ export function calcularPerdas(params: {
         horarioLoja: lojaDia,
         horarioBarbeiro: escDia,
         bloqueios: barbBloqs,
+        excecao: excecaoDia,
       });
 
       // Recorta apenas o passado (até nowMs)

@@ -16,6 +16,7 @@ import {
 import {
   addDaysToDateStr,
   addMonthsToDateStr,
+  applyExcecaoCalendario,
   formatDateLongPt,
   formatDateShortPt,
   formatMonthYearPt,
@@ -40,6 +41,7 @@ import type {
   AgendamentoItem,
   Barbeiro,
   BloqueioAgenda,
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   Servico,
@@ -57,6 +59,7 @@ interface AgendaPayload {
   horariosLoja: HorarioBarbearia[];
   horariosBarbeiros: HorarioBarbeiro[];
   bloqueios: BloqueioAgenda[];
+  excecoesCalendario?: ExcecaoCalendario[];
   agendamentos: AgendamentoItem[];
 }
 
@@ -222,11 +225,16 @@ export function AgendaView({
     [payload]
   );
 
-  // Slots de horário para a visão diária
+  // Slots de horário para a visão diária (respeitando exceções B7!)
   const dayMeta = useMemo(() => {
     if (!payload || modo !== "dia") return null;
     const dow = getDayOfWeekFromDateStr(dataRef);
-    const loja = payload.horariosLoja.find((h) => h.dia_semana === dow);
+    const lojaBase = payload.horariosLoja.find((h) => h.dia_semana === dow);
+    const excecaoDia =
+      (payload.excecoesCalendario ?? []).find((ex) => ex.data === dataRef) ??
+      null;
+    const loja = applyExcecaoCalendario(dataRef, lojaBase, excecaoDia);
+    const isAbertoEspecial = excecaoDia?.tipo === "aberto_especial";
     const step = payload.intervaloGradeMin || 30;
     const startMin = hhmmToMinutes(loja?.hora_abertura) ?? 8 * 60;
     const endMin = hhmmToMinutes(loja?.hora_fechamento) ?? 20 * 60;
@@ -236,7 +244,7 @@ export function AgendaView({
       times.push(m);
     }
 
-    return { dow, loja, step, startMin, endMin, times };
+    return { dow, loja, excecaoDia, isAbertoEspecial, step, startMin, endMin, times };
   }, [payload, modo, dataRef]);
 
   // Dias da semana para a visão semanal
@@ -260,12 +268,18 @@ export function AgendaView({
     const esc = payload.horariosBarbeiros.find(
       (h) => h.barbeiro_id === barbeiroId && h.dia_semana === dow
     );
-    if (esc && !esc.trabalha) {
+    if (!dayMeta.isAbertoEspecial && esc && !esc.trabalha) {
       return { tipo: "fechado" as const, label: "Folga" };
     }
 
-    const bStart = hhmmToMinutes(esc?.hora_inicio) ?? dayMeta.startMin;
-    const bEnd = hhmmToMinutes(esc?.hora_fim) ?? dayMeta.endMin;
+    const bStart =
+      !dayMeta.isAbertoEspecial && esc?.hora_inicio
+        ? (hhmmToMinutes(esc.hora_inicio) ?? dayMeta.startMin)
+        : dayMeta.startMin;
+    const bEnd =
+      !dayMeta.isAbertoEspecial && esc?.hora_fim
+        ? (hhmmToMinutes(esc.hora_fim) ?? dayMeta.endMin)
+        : dayMeta.endMin;
     if (minuteOfDay < bStart || minuteOfDay >= bEnd) {
       return { tipo: "fechado" as const, label: "Fora do turno" };
     }
@@ -294,12 +308,16 @@ export function AgendaView({
       return s !== null && e !== null && minuteOfDay < e && cellEnd > s;
     };
 
-    const isAlmoco = esc
-      ? matchesRange(esc.almoco_inicio, esc.almoco_fim)
-      : matchesRange(loja.intervalo_inicio, loja.intervalo_fim);
-    const isJanta = esc
-      ? matchesRange(esc.janta_inicio, esc.janta_fim)
-      : matchesRange(loja.janta_inicio, loja.janta_fim);
+    const isAlmoco = dayMeta.isAbertoEspecial
+      ? false
+      : esc
+        ? matchesRange(esc.almoco_inicio, esc.almoco_fim)
+        : matchesRange(loja.intervalo_inicio, loja.intervalo_fim);
+    const isJanta = dayMeta.isAbertoEspecial
+      ? false
+      : esc
+        ? matchesRange(esc.janta_inicio, esc.janta_fim)
+        : matchesRange(loja.janta_inicio, loja.janta_fim);
 
     // Bloqueios manuais
     const bloqueio = payload.bloqueios.find((bl) => {
@@ -322,16 +340,99 @@ export function AgendaView({
   function renderDayColumn(barb: Barbeiro) {
     if (!dayMeta) return null;
 
+    // F1: detecta agendamentos ativos deste barbeiro que caem fora do expediente/grade
+    const esc = payload?.horariosBarbeiros.find(
+      (h) => h.barbeiro_id === barb.id && h.dia_semana === dayMeta.dow
+    );
+    const barbAgsDia = agendamentosAtivos
+      .filter((a) => a.barbeiro_id === barb.id)
+      .sort((a, b) => a.inicio.localeCompare(b.inicio));
+
+    const foraDoExpediente = barbAgsDia.filter((ag) => {
+      if (!dayMeta.loja?.aberto) return true;
+      if (!dayMeta.isAbertoEspecial && esc && !esc.trabalha) return true;
+      const bStart =
+        !dayMeta.isAbertoEspecial && esc?.hora_inicio
+          ? (hhmmToMinutes(esc.hora_inicio) ?? dayMeta.startMin)
+          : dayMeta.startMin;
+      const bEnd =
+        !dayMeta.isAbertoEspecial && esc?.hora_fim
+          ? (hhmmToMinutes(esc.hora_fim) ?? dayMeta.endMin)
+          : dayMeta.endMin;
+      const aIni = getMinutesOfDayInTz(ag.inicio, timeZone);
+      // Fora do turno do barbeiro ou fora dos slots renderizados
+      return aIni < bStart || aIni >= bEnd || aIni < dayMeta.startMin || aIni >= dayMeta.endMin;
+    });
+
+    const renderForaExpedienteList = () => {
+      if (foraDoExpediente.length === 0) return null;
+      return (
+        <div className="space-y-1.5 rounded-xl border border-warning-border/80 bg-warning-bg/35 p-2.5">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-warning-ink">
+            Fora do expediente ({foraDoExpediente.length})
+          </p>
+          {foraDoExpediente.map((ag) => {
+            const meta = STATUS_META[ag.status];
+            const ini = formatTimeInTz(ag.inicio, timeZone);
+            return (
+              <button
+                key={ag.id}
+                type="button"
+                onClick={() => setSelectedAg(ag)}
+                title={`${meta.label} · Fora do expediente — clique para ver detalhes`}
+                className={`group flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition hover:brightness-110 cursor-pointer ${meta.cardClass}`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="w-11 shrink-0 font-mono text-xs font-bold tabular-nums opacity-95">
+                    {ini}
+                  </span>
+                  <div className="min-w-0 leading-tight">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold">
+                        {ag.cliente?.nome ?? "Cliente"}
+                      </p>
+                      <span className="rounded border border-warning-border bg-warning-bg px-1.5 py-[1px] text-[9px] font-bold text-warning-ink">
+                        Fora do expediente
+                      </span>
+                    </div>
+                    <p className="truncate text-[11px] opacity-75">
+                      {ag.servico_nome_snapshot}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${meta.dotColor}`}
+                  aria-label={meta.label}
+                />
+              </button>
+            );
+          })}
+        </div>
+      );
+    };
+
     if (!dayMeta.loja?.aberto) {
       return (
-        <div className="rounded-xl border border-dashed border-border-subtle bg-surface-muted/30 p-6 text-center text-sm text-ink-muted">
-          Barbearia fechada neste dia.
+        <div className="space-y-2.5">
+          {renderForaExpedienteList()}
+          <div className="rounded-xl border border-dashed border-border-subtle bg-surface-muted/30 p-6 text-center text-sm text-ink-muted">
+            {dayMeta.excecaoDia?.tipo === "fechado"
+              ? `Fechado${dayMeta.excecaoDia.motivo ? ` · ${dayMeta.excecaoDia.motivo}` : " (exceção de calendário)"}`
+              : "Barbearia fechada neste dia."}
+          </div>
         </div>
       );
     }
 
     return (
       <div className="space-y-1.5">
+        {dayMeta.isAbertoEspecial && (
+          <div className="rounded-lg border border-success-border bg-success-bg px-2.5 py-1.5 text-[11px] font-semibold text-success-ink">
+            Abertura especial
+            {dayMeta.excecaoDia?.motivo ? ` · ${dayMeta.excecaoDia.motivo}` : ""}
+          </div>
+        )}
+        {renderForaExpedienteList()}
         {dayMeta.times.map((min) => {
           const hora = minutesToHHMM(min);
           const state = getCellState(barb.id, min);

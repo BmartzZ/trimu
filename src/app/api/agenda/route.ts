@@ -12,6 +12,7 @@ import type {
   AgendamentoItem,
   Barbeiro,
   BloqueioAgenda,
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   Servico,
@@ -69,6 +70,7 @@ export async function GET(request: Request) {
         horariosLoja: [],
         horariosBarbeiros: [],
         bloqueios: [],
+        excecoesCalendario: [],
         agendamentos: [],
       });
     }
@@ -118,6 +120,7 @@ export async function GET(request: Request) {
     { data: horariosBarbeiros },
     { data: bloqueios },
     { data: agendamentos },
+    { data: excecoesCalendario },
   ] = await Promise.all([
     barbQuery,
     supabase
@@ -140,6 +143,12 @@ export async function GET(request: Request) {
       .gt("fim", startIso)
       .order("inicio", { ascending: true }),
     agQuery,
+    supabase
+      .from("excecoes_calendario")
+      .select("*")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .gte("data", startDate)
+      .lte("data", endDate),
   ]);
 
   const bloqueiosFiltrados = ((bloqueios ?? []) as BloqueioAgenda[]).filter((bl) => {
@@ -167,6 +176,7 @@ export async function GET(request: Request) {
     horariosLoja: (horariosLoja ?? []) as HorarioBarbearia[],
     horariosBarbeiros: (horariosBarbeiros ?? []) as HorarioBarbeiro[],
     bloqueios: bloqueiosFiltrados,
+    excecoesCalendario: (excecoesCalendario ?? []) as ExcecaoCalendario[],
     agendamentos: normalizedAgs,
   });
 }

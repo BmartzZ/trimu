@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import { addDays, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type {
+  ExcecaoCalendario,
   HorarioBarbearia,
   HorarioBarbeiro,
   StatusAgendamento,
@@ -176,8 +177,55 @@ export function subtractIntervals(
 }
 
 /**
+ * Aplica uma exceção de calendário (feriado fechado ou abertura especial — B7)
+ * sobre o horário padrão do dia da semana da barbearia.
+ */
+export function applyExcecaoCalendario(
+  dateStr: string,
+  horarioLoja: HorarioBarbearia | undefined,
+  excecao: ExcecaoCalendario | null | undefined
+): HorarioBarbearia | undefined {
+  if (!excecao || excecao.data !== dateStr) return horarioLoja;
+
+  if (excecao.tipo === "fechado") {
+    return horarioLoja
+      ? { ...horarioLoja, aberto: false }
+      : {
+          id: `exc-${excecao.id}`,
+          barbearia_id: excecao.barbearia_id,
+          dia_semana: getDayOfWeekFromDateStr(dateStr),
+          aberto: false,
+          hora_abertura: null,
+          hora_fechamento: null,
+          intervalo_inicio: null,
+          intervalo_fim: null,
+          janta_inicio: null,
+          janta_fim: null,
+        };
+  }
+
+  // abertura especial (ex.: domingo aberto por exceção)
+  if (excecao.hora_inicio && excecao.hora_fim) {
+    return {
+      id: horarioLoja?.id ?? `exc-${excecao.id}`,
+      barbearia_id: excecao.barbearia_id,
+      dia_semana: getDayOfWeekFromDateStr(dateStr),
+      aberto: true,
+      hora_abertura: excecao.hora_inicio,
+      hora_fechamento: excecao.hora_fim,
+      intervalo_inicio: null,
+      intervalo_fim: null,
+      janta_inicio: null,
+      janta_fim: null,
+    };
+  }
+
+  return horarioLoja;
+}
+
+/**
  * Calcula as janelas úteis de um barbeiro em um dia específico (interseção loja ∩ barbeiro
- * menos almoço, janta e bloqueios).
+ * menos almoço, janta e bloqueios), respeitando exceções de calendário (B7).
  */
 export function computeWorkWindows(params: {
   dateStr: string;
@@ -185,14 +233,18 @@ export function computeWorkWindows(params: {
   horarioLoja: HorarioBarbearia | undefined;
   horarioBarbeiro: HorarioBarbeiro | undefined;
   bloqueios: { inicio: string; fim: string }[];
+  excecao?: ExcecaoCalendario | null;
 }): { windows: TimeIntervalMs[]; breaks: BreakIntervalMs[] } {
-  const { dateStr, timeZone, horarioLoja, horarioBarbeiro, bloqueios } = params;
+  const { dateStr, timeZone, horarioBarbeiro, bloqueios, excecao } = params;
+  const horarioLoja = applyExcecaoCalendario(dateStr, params.horarioLoja, excecao);
+  const isAbertoEspecial = excecao?.tipo === "aberto_especial" && excecao.data === dateStr;
 
   if (!horarioLoja?.aberto || !horarioLoja.hora_abertura || !horarioLoja.hora_fechamento) {
     return { windows: [], breaks: [] };
   }
 
   if (
+    !isAbertoEspecial &&
     horarioBarbeiro &&
     (!horarioBarbeiro.trabalha || !horarioBarbeiro.hora_inicio || !horarioBarbeiro.hora_fim)
   ) {
@@ -202,10 +254,10 @@ export function computeWorkWindows(params: {
   const lojaStart = localDateTimeToUtcDate(dateStr, horarioLoja.hora_abertura, timeZone).getTime();
   const lojaEnd = localDateTimeToUtcDate(dateStr, horarioLoja.hora_fechamento, timeZone).getTime();
 
-  const barbStart = horarioBarbeiro?.hora_inicio
+  const barbStart = !isAbertoEspecial && horarioBarbeiro?.hora_inicio
     ? localDateTimeToUtcDate(dateStr, horarioBarbeiro.hora_inicio, timeZone).getTime()
     : lojaStart;
-  const barbEnd = horarioBarbeiro?.hora_fim
+  const barbEnd = !isAbertoEspecial && horarioBarbeiro?.hora_fim
     ? localDateTimeToUtcDate(dateStr, horarioBarbeiro.hora_fim, timeZone).getTime()
     : lojaEnd;
 
@@ -227,14 +279,16 @@ export function computeWorkWindows(params: {
     if (e > s) breaks.push({ start: s, end: e, label });
   };
 
-  if (horarioBarbeiro) {
-    // Quando o barbeiro possui escala própria, prevalece o almoço/janta individual dele
-    // (permite mudar o horário ou desligar a pausa mesmo se a loja tiver um padrão diferente).
-    pushBreak(horarioBarbeiro.almoco_inicio, horarioBarbeiro.almoco_fim, "Almoço");
-    pushBreak(horarioBarbeiro.janta_inicio, horarioBarbeiro.janta_fim, "Janta");
-  } else {
-    pushBreak(horarioLoja.intervalo_inicio, horarioLoja.intervalo_fim, "Almoço");
-    pushBreak(horarioLoja.janta_inicio, horarioLoja.janta_fim, "Janta");
+  if (!isAbertoEspecial) {
+    if (horarioBarbeiro) {
+      // Quando o barbeiro possui escala própria, prevalece o almoço/janta individual dele
+      // (permite mudar o horário ou desligar a pausa mesmo se a loja tiver um padrão diferente).
+      pushBreak(horarioBarbeiro.almoco_inicio, horarioBarbeiro.almoco_fim, "Almoço");
+      pushBreak(horarioBarbeiro.janta_inicio, horarioBarbeiro.janta_fim, "Janta");
+    } else {
+      pushBreak(horarioLoja.intervalo_inicio, horarioLoja.intervalo_fim, "Almoço");
+      pushBreak(horarioLoja.janta_inicio, horarioLoja.janta_fim, "Janta");
+    }
   }
 
   const blocksMs: TimeIntervalMs[] = bloqueios.map((b) => ({
