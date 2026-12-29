@@ -46,7 +46,7 @@ export interface CustoFixo {
   updated_at: string;
 }
 
-export type TipoServico = "servico" | "extra_produto";
+export type TipoServico = "servico" | "produto" | "bebida";
 
 export type StatusAgendamento = "agendado" | "concluido" | "falta" | "cancelado";
 
@@ -63,7 +63,63 @@ export type FormaPagamento =
   | "cartao_credito"
   | "cartao_debito"
   | "dinheiro"
+  | "vale_presente"
   | "outro";
+
+export type FormaPagamentoComanda =
+  | "pix"
+  | "credito"
+  | "debito"
+  | "dinheiro"
+  | "vale_presente"
+  | "outro";
+
+export interface PagamentoComanda {
+  id: string;
+  barbearia_id: string;
+  comanda_id: string;
+  forma: FormaPagamentoComanda;
+  valor: number;
+  created_at: string;
+}
+
+export type TipoMovimentacaoEstoque =
+  | "entrada"
+  | "venda"
+  | "estorno"
+  | "ajuste_contagem"
+  | "reserva"
+  | "liberacao_reserva";
+
+export interface MovimentacaoEstoque {
+  id: string;
+  barbearia_id: string;
+  item_id: string;
+  comanda_id: string | null;
+  tipo: TipoMovimentacaoEstoque;
+  quantidade: number;
+  estoque_antes: number;
+  estoque_depois: number;
+  observacao: string | null;
+  usuario_id: string | null;
+  created_at: string;
+  item_nome?: string;
+  item_tipo?: TipoServico;
+  usuario_nome?: string;
+}
+
+export interface FechamentoCaixa {
+  id: string;
+  barbearia_id: string;
+  data: string;
+  valores_esperados: Record<string, number>;
+  valores_conferidos: Record<string, number>;
+  diferenca_total: number;
+  observacoes: string | null;
+  conferido_por_perfil_id: string | null;
+  conferido_em: string;
+  updated_at: string;
+}
 
 export type CategoriaServicoPadrao =
   | "corte"
@@ -189,6 +245,10 @@ export interface Servico {
   descricao: string | null;
   duracao_min: number;
   preco_centavos: number;
+  preco_custo?: number;
+  estoque_atual?: number;
+  estoque_minimo?: number;
+  controlar_estoque?: boolean;
   tipo: TipoServico;
   categoria_padrao?: CategoriaServicoPadrao;
   disponivel_online: boolean;
@@ -291,6 +351,7 @@ export interface AgendamentoItem {
   desconto?: number;
   valor_pago?: number;
   gorjeta?: number;
+  gorjeta_forma?: FormaPagamentoComanda | null;
   comissao_calculada?: number;
   comissao_ajustada?: number | null;
   motivo_ajuste?: MotivoAjusteComanda | null;
@@ -313,9 +374,16 @@ export interface AgendamentoExtra {
   barbeiro_id: string;
   servico_id: string | null;
   descricao: string;
+  tipo_item?: TipoServico;
+  quantidade?: number;
+  preco_unitario_centavos?: number;
+  preco_custo_centavos_snapshot?: number;
   valor_centavos: number;
   comissao_pct_snapshot: number;
+  comissao_calculada_centavos?: number;
   comissao_centavos: number;
+  comissao_override?: boolean;
+  comissao_override_motivo?: string | null;
   registrado_por_perfil_id: string;
   registrado_em: string;
   registrado_por_nome?: string;

@@ -91,7 +91,7 @@ export async function GET(request: Request) {
   let agsQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome), extras:agendamento_extras(*)"
+      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, gorjeta, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome), extras:agendamento_extras(*), pagamentos:pagamentos_comanda(forma, valor)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .eq("status", "concluido")
@@ -134,13 +134,24 @@ export async function GET(request: Request) {
     const rowExtras = ((row as { extras?: AgendamentoExtra[] }).extras ?? [])
       .slice()
       .sort((a, b) => a.registrado_em.localeCompare(b.registrado_em));
+    const rowPagamentos = (
+      (row as { pagamentos?: { forma: string; valor: number }[] }).pagamentos ?? []
+    );
     extras.push(...rowExtras);
-    const { extras: _ignoredExtras, ...rest } = row as typeof row & {
+    const {
+      extras: _ignoredExtras,
+      pagamentos: _ignoredPgs,
+      ...rest
+    } = row as typeof row & {
       extras?: unknown;
+      pagamentos?: unknown;
     };
     void _ignoredExtras;
+    void _ignoredPgs;
     return {
       ...rest,
+      pagamentos: rowPagamentos,
+      gorjeta_centavos: Math.round(Number(row.gorjeta ?? 0) * 100),
       cliente_nome: (cli as { nome?: string } | null)?.nome ?? "Cliente",
     };
   });
@@ -235,6 +246,7 @@ export async function GET(request: Request) {
           preco_servico_centavos: a.preco_servico_centavos,
           valor_extras_centavos: a.valor_extras_centavos,
           valor_total_centavos: a.valor_total_centavos,
+          gorjeta_centavos: a.gorjeta_centavos,
           comissao_servico_pct: a.comissao_servico_pct_snapshot,
           comissao_servico_centavos: a.comissao_servico_centavos,
           comissao_extras_centavos: a.comissao_extras_centavos,
@@ -244,6 +256,11 @@ export async function GET(request: Request) {
           status_pagamento: getStatusItem(b.id, a.inicio),
           extras: extrasPorAg.get(a.id) ?? [],
         }));
+
+      const gorjetas_centavos = itens.reduce(
+        (s, i) => s + (i.gorjeta_centavos ?? 0),
+        0
+      );
 
       const total_servicos_centavos = itens.reduce(
         (s, i) => s + i.preco_servico_centavos,
@@ -314,6 +331,7 @@ export async function GET(request: Request) {
         comissao_servicos_centavos,
         comissao_extras_centavos,
         comissao_total_centavos,
+        gorjetas_centavos,
         comissao_paga_centavos,
         comissao_fechada_centavos,
         comissao_aberta_centavos,
@@ -354,35 +372,67 @@ export async function GET(request: Request) {
           (s, r) => s + r.comissao_fechada_centavos + r.comissao_aberta_centavos,
           0
         ),
+        gorjetas_total_centavos: resumoPorBarbeiro.reduce(
+          (s, r) => s + (r.gorjetas_centavos ?? 0),
+          0
+        ),
       }
     : null;
 
   const barbMap = new Map(barbeiros.map((b) => [b.id, b.apelido || b.nome]));
 
-  // Conferência de caixa por forma de pagamento (somente dono)
+  // Conferência de caixa por forma de pagamento (split-aware via pagamentos_comanda + gorjetas separadas)
   const caixaTotalCentavos = totaisLoja?.faturamento_total_centavos ?? 0;
+  const gorjetasTotalLoja = resumoPorBarbeiro.reduce(
+    (s, r) => s + (r.gorjetas_centavos ?? 0),
+    0
+  );
+  const caixaPorFormaMap = new Map<FormaPagamento, { qtd: number; valor: number }>();
+  for (const fp of FORMAS_PAGAMENTO) {
+    caixaPorFormaMap.set(fp.value, { qtd: 0, valor: 0 });
+  }
+  for (const a of ags) {
+    const pgs = a.pagamentos ?? [];
+    if (pgs.length > 0 && (a.valor_total_centavos ?? 0) > 0) {
+      for (const pg of pgs) {
+        const legacyKey: FormaPagamento =
+          pg.forma === "credito"
+            ? "cartao_credito"
+            : pg.forma === "debito"
+              ? "cartao_debito"
+              : pg.forma === "pix" ||
+                  pg.forma === "dinheiro" ||
+                  pg.forma === "vale_presente"
+                ? (pg.forma as FormaPagamento)
+                : "outro";
+        const cur = caixaPorFormaMap.get(legacyKey) ?? { qtd: 0, valor: 0 };
+        cur.qtd += 1;
+        cur.valor += Math.round(Number(pg.valor ?? 0) * 100);
+        caixaPorFormaMap.set(legacyKey, cur);
+      }
+    } else if ((a.valor_total_centavos ?? 0) > 0) {
+      const key = (a.forma_pagamento as FormaPagamento | null) ?? "outro";
+      const cur = caixaPorFormaMap.get(key) ?? { qtd: 0, valor: 0 };
+      cur.qtd += 1;
+      cur.valor += a.valor_total_centavos ?? 0;
+      caixaPorFormaMap.set(key, cur);
+    }
+  }
   const resumoCaixa = isDono
     ? {
         total_centavos: caixaTotalCentavos,
-        dinheiro_centavos: ags
-          .filter((a) => a.forma_pagamento === "dinheiro")
-          .reduce((s, a) => s + (a.valor_total_centavos ?? 0), 0),
+        gorjetas_total_centavos: gorjetasTotalLoja,
+        dinheiro_centavos: caixaPorFormaMap.get("dinheiro")?.valor ?? 0,
         por_forma: FORMAS_PAGAMENTO.map((fp) => {
-          const items = ags.filter(
-            (a) => ((a.forma_pagamento as FormaPagamento | null) ?? "outro") === fp.value
-          );
-          const valor = items.reduce(
-            (s, a) => s + (a.valor_total_centavos ?? 0),
-            0
-          );
+          const st = caixaPorFormaMap.get(fp.value) ?? { qtd: 0, valor: 0 };
           return {
             forma: fp.value,
             label: fp.label,
-            qtd: items.length,
-            valor_centavos: valor,
+            qtd: st.qtd,
+            valor_centavos: st.valor,
             pct:
               caixaTotalCentavos > 0
-                ? Math.round((valor / caixaTotalCentavos) * 100)
+                ? Math.round((st.valor / caixaTotalCentavos) * 100)
                 : 0,
           };
         }),

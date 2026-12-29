@@ -11,9 +11,11 @@ import {
   Contact,
   Copy,
   ExternalLink,
+  Landmark,
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
+  Package,
   Receipt,
   Scissors,
   Settings,
@@ -323,6 +325,12 @@ export function AppShell({
               notifArea: "comissoes",
             },
             {
+              href: "/app/caixa",
+              label: "Caixa diário",
+              icon: Landmark,
+              exact: true,
+            },
+            {
               href: "/app/config/custos",
               label: "Custos fixos",
               icon: Receipt,
@@ -349,6 +357,12 @@ export function AppShell({
               href: "/app/config/servicos",
               label: "Serviços",
               icon: Scissors,
+              exact: true,
+            },
+            {
+              href: "/app/estoque",
+              label: "Estoque",
+              icon: Package,
               exact: true,
             },
             {
@@ -432,6 +446,7 @@ export function AppShell({
         { href: "/app/config/barbearia", label: "Barbearia", icon: Settings, exact: true },
         { href: "/app/config/horarios", label: "Horários", icon: Clock, exact: true },
         { href: "/app/config/servicos", label: "Serviços", icon: Scissors, exact: true },
+        { href: "/app/estoque", label: "Estoque", icon: Package, exact: true },
         { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
         { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck, exact: true },
       ]
@@ -760,6 +775,8 @@ export function AppShell({
               onClick={() => setMobileMenuOpen(true)}
               className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-transform active:scale-95 cursor-pointer ${
                 pathname.startsWith("/app/clientes") ||
+                pathname.startsWith("/app/caixa") ||
+                pathname.startsWith("/app/estoque") ||
                 pathname.startsWith("/app/config")
                   ? "bg-accent-soft text-accent-ink font-semibold"
                   : "text-ink-muted"
@@ -768,6 +785,8 @@ export function AppShell({
               <MoreHorizontal
                 className={`h-5 w-5 ${
                   pathname.startsWith("/app/clientes") ||
+                  pathname.startsWith("/app/caixa") ||
+                  pathname.startsWith("/app/estoque") ||
                   pathname.startsWith("/app/config")
                     ? "text-accent"
                     : ""
@@ -833,9 +852,21 @@ export function AppShell({
                 Clientes
               </Link>
               <Link
-                href="/app/config/custos"
+                href="/app/caixa"
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-semibold active:scale-[0.98] transition-transform ${
+                  pathname.startsWith("/app/caixa")
+                    ? "border-accent/40 bg-accent-soft text-accent-ink"
+                    : "border-border-subtle bg-canvas/70 text-ink"
+                }`}
+              >
+                <Landmark className="h-4 w-4 text-accent" />
+                Caixa diário
+              </Link>
+              <Link
+                href="/app/config/custos"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`col-span-2 flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-semibold active:scale-[0.98] transition-transform ${
                   pathname === "/app/config/custos"
                     ? "border-accent/40 bg-accent-soft text-accent-ink"
                     : "border-border-subtle bg-canvas/70 text-ink"

@@ -11,6 +11,7 @@ export const FORMAS_PAGAMENTO: { value: FormaPagamento; label: string }[] = [
   { value: "cartao_credito", label: "Crédito" },
   { value: "cartao_debito", label: "Débito" },
   { value: "dinheiro", label: "Dinheiro" },
+  { value: "vale_presente", label: "Vale-presente" },
   { value: "outro", label: "Outro" },
 ];
 

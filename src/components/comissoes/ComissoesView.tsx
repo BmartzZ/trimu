@@ -81,6 +81,7 @@ interface ResumoBarbeiro {
   comissao_servicos_centavos: number;
   comissao_extras_centavos: number;
   comissao_total_centavos: number;
+  gorjetas_centavos?: number;
   comissao_paga_centavos: number;
   comissao_fechada_centavos: number;
   comissao_aberta_centavos: number;
@@ -107,6 +108,7 @@ interface ComissoesPayload {
   } | null;
   resumoCaixa?: {
     total_centavos: number;
+    gorjetas_total_centavos?: number;
     dinheiro_centavos: number;
     por_forma: {
       forma: FormaPagamento;
@@ -124,6 +126,7 @@ const CAIXA_BAR_COLORS: Record<FormaPagamento, string> = {
   cartao_credito: "#5b9bd5",
   cartao_debito: "#c29b56",
   dinheiro: "#8b79c2",
+  vale_presente: "#c47f4b",
   outro: "#6e7e99",
 };
 
@@ -517,6 +520,15 @@ export function ComissoesView({
                 — confirme se ficou no caixa ou já foi descontado pelo barbeiro.
               </p>
             )}
+            {(payload.resumoCaixa.gorjetas_total_centavos ?? 0) > 0 && (
+              <p className="rounded-xl border border-info-border bg-info-bg/50 px-3 py-2 text-[11px] text-info-ink">
+                Gorjetas no período (separadas do faturamento e comissão):{" "}
+                <strong className="tabular-nums">
+                  {formatBRL(payload.resumoCaixa.gorjetas_total_centavos ?? 0)}
+                </strong>{" "}
+                — 100% repassadas aos barbeiros.
+              </p>
+            )}
           </section>
         )}
 
@@ -632,6 +644,11 @@ export function ComissoesView({
                         {statusPeriodo === "parcial" && (
                           <p className="text-[10px] tabular-nums text-success-ink">
                             Já pago: {formatBRL(r.comissao_paga_centavos)}
+                          </p>
+                        )}
+                        {(r.gorjetas_centavos ?? 0) > 0 && (
+                          <p className="text-[10px] tabular-nums text-info-ink">
+                            Gorjetas (separadas): +{formatBRL(r.gorjetas_centavos ?? 0)}
                           </p>
                         )}
                       </div>

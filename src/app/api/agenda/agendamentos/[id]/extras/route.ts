@@ -7,6 +7,7 @@ const extraSchema = z.discriminatedUnion("modo", [
   z.object({
     modo: z.literal("catalogo"),
     servicoId: z.string().uuid(),
+    quantidade: z.coerce.number().int().min(1).max(99).optional().default(1),
   }),
   z.object({
     modo: z.literal("livre"),
@@ -15,6 +16,8 @@ const extraSchema = z.discriminatedUnion("modo", [
       .number()
       .int()
       .positive("Informe um valor maior que zero."),
+    quantidade: z.coerce.number().int().min(1).max(99).optional().default(1),
+    tipoItem: z.enum(["produto", "bebida"]).optional().default("produto"),
   }),
 ]);
 
@@ -51,12 +54,16 @@ export async function POST(
           p_servico_id: parsed.data.servicoId,
           p_descricao: null,
           p_valor_centavos: null,
+          p_quantidade: parsed.data.quantidade,
+          p_tipo_item: null,
         }
       : {
           p_agendamento_id: id,
           p_servico_id: null,
           p_descricao: parsed.data.descricao,
           p_valor_centavos: parsed.data.valorCentavos,
+          p_quantidade: parsed.data.quantidade,
+          p_tipo_item: parsed.data.tipoItem,
         };
 
   const { data, error } = await supabase.rpc(
@@ -77,12 +84,15 @@ export async function POST(
     }
     if (msg.includes("adicionar_extra_agendamento")) {
       return NextResponse.json(
-        { error: "Execute a migration 0006_fechamento_perdas.sql no Supabase." },
+        {
+          error:
+            "Execute a migration 0017_prompt6_produtos_estoque_caixa.sql no Supabase.",
+        },
         { status: 500 }
       );
     }
     return NextResponse.json(
-      { error: "Não foi possível lançar o extra." },
+      { error: "Não foi possível lançar o item." },
       { status: 400 }
     );
   }

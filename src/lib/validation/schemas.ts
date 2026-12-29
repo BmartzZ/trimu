@@ -68,9 +68,12 @@ export const barbeariaConfigSchema = z.object({
 export const servicoSchema = z.object({
   nome: z.string().trim().min(2, "Informe o nome do item."),
   descricao: z.string().trim().max(300).nullable().optional(),
-  tipo: z.enum(["servico", "extra_produto"]),
+  tipo: z.enum(["servico", "produto", "bebida"]),
   duracao_min: z.coerce.number().int().min(0).max(480),
   preco_centavos: z.coerce.number().int().min(0, "O preço não pode ser negativo."),
+  preco_custo: z.coerce.number().min(0, "O custo não pode ser negativo.").optional().default(0),
+  estoque_minimo: z.coerce.number().int().min(0).optional().default(0),
+  controlar_estoque: z.boolean().optional().default(false),
   disponivel_online: z.boolean(),
   ativo: z.boolean().optional(),
 }).superRefine((data, ctx) => {

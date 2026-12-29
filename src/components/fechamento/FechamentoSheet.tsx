@@ -8,10 +8,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Coffee,
   FileText,
   History,
   Loader2,
   MessageCircle,
+  Pencil,
   Plus,
   RotateCcw,
   Sparkles,
@@ -26,6 +28,14 @@ import {
   parseBRLToCentavos,
 } from "@/lib/money";
 import { calcularComandaHalfUp } from "@/lib/money-half-up";
+import {
+  calcularComissaoExtrasComandaHalfUp,
+  FORMAS_PAGAMENTO_COMANDA,
+  getFormaPagamentoComandaLabel,
+  toFormaPagamentoComanda,
+  validarPagamentosDivididos,
+  type FormaPagamentoComanda,
+} from "@/lib/items-and-cash";
 import { buildWhatsAppUrl, formatPhoneBR } from "@/lib/phone";
 import { formatTimeInTz } from "@/lib/slots";
 import {
@@ -72,6 +82,7 @@ interface DetailPayload {
   eventos: AgendamentoEvento[];
   extrasCatalogo: Servico[];
   barbeirosAtivos?: BarbeiroResumo[];
+  pagamentos?: { id: string; forma: FormaPagamentoComanda; valor: number }[];
   isDono?: boolean;
   comissaoPreview: {
     pctServico: number;
@@ -125,10 +136,26 @@ export function FechamentoSheet({
   const [savingNota, setSavingNota] = useState(false);
   const [notaSalva, setNotaSalva] = useState(false);
 
-  // Extra livre
+  // Extra livre + quantidade
   const [showExtraLivre, setShowExtraLivre] = useState(false);
   const [extraDesc, setExtraDesc] = useState("");
   const [extraValor, setExtraValor] = useState("");
+  const [extraQtd, setExtraQtd] = useState(1);
+  const [extraTipoLivre, setExtraTipoLivre] = useState<"produto" | "bebida">("produto");
+
+  // Override manual de comissão (somente Dono)
+  const [overrideTarget, setOverrideTarget] = useState<AgendamentoExtra | null>(null);
+  const [overrideValor, setOverrideValor] = useState("");
+  const [overrideMotivo, setOverrideMotivo] = useState("");
+
+  // Pagamento dividido (B13: até 2 formas) + gorjeta separada
+  const [dividirPagamento, setDividirPagamento] = useState(false);
+  const [forma2, setForma2] = useState<FormaPagamentoComanda>("credito");
+  const [valorForma1, setValorForma1] = useState("");
+  const [gorjetaInput, setGorjetaInput] = useState("");
+  const [gorjetaForma, setGorjetaForma] = useState<
+    "pix" | "credito" | "debito" | "dinheiro" | "outro"
+  >("pix");
 
   // Painéis secundários
   const [modoAcao, setModoAcao] = useState<
@@ -141,7 +168,9 @@ export function FechamentoSheet({
   const [editandoPagamento, setEditandoPagamento] = useState(false);
   const [showHistorico, setShowHistorico] = useState(false);
   const [confirmReabrir, setConfirmReabrir] = useState(false);
-  const [pinModal, setPinModal] = useState<null | "reabrir" | "pagamento">(null);
+  const [pinModal, setPinModal] = useState<
+    null | "reabrir" | "pagamento" | "override_extra"
+  >(null);
   const [pinError, setPinError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
 
@@ -324,15 +353,20 @@ export function FechamentoSheet({
     await runAction(`/api/agenda/agendamentos/${agendamentoId}/extras`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ modo: "catalogo", servicoId: srv.id }),
+      body: JSON.stringify({
+        modo: "catalogo",
+        servicoId: srv.id,
+        quantidade: extraQtd,
+      }),
     });
+    setExtraQtd(1);
   }
 
   async function handleAddExtraLivre(e: React.FormEvent) {
     e.preventDefault();
     const centavos = parseBRLToCentavos(extraValor);
     if (Number.isNaN(centavos) || centavos <= 0) {
-      setError("Informe um valor válido para o extra.");
+      setError("Informe um valor válido para o item.");
       return;
     }
     const ok = await runAction(
@@ -344,6 +378,8 @@ export function FechamentoSheet({
           modo: "livre",
           descricao: extraDesc.trim(),
           valorCentavos: centavos,
+          quantidade: extraQtd,
+          tipoItem: extraTipoLivre,
         }),
       }
     );
@@ -351,6 +387,8 @@ export function FechamentoSheet({
       if (draftKey) clearDraft(draftKey);
       setExtraDesc("");
       setExtraValor("");
+      setExtraQtd(1);
+      setExtraTipoLivre("produto");
       setShowExtraLivre(false);
     }
   }
@@ -359,26 +397,97 @@ export function FechamentoSheet({
     await runAction(`/api/agenda/extras/${extraId}`, { method: "DELETE" });
   }
 
-  async function handleConcluir() {
-    if (!formaPagamento) {
-      setError("Escolha como recebeu o pagamento antes de concluir.");
+  async function handleSalvarOverrideExtra(restaurarAuto = false) {
+    if (!overrideTarget) return;
+    const novoCentavos = restaurarAuto
+      ? null
+      : parseMoneyInputToCentavos(overrideValor);
+    if (!restaurarAuto && novoCentavos === null) {
+      setError("Informe um valor válido para a comissão manual.");
       return;
     }
+    if (!restaurarAuto && overrideMotivo.trim().length < 2) {
+      setError("Informe o motivo do ajuste manual de comissão.");
+      return;
+    }
+    if (ag?.status === "concluido") {
+      setPinError(null);
+      setPinModal("override_extra");
+      return;
+    }
+    const ok = await runAction(`/api/agenda/extras/${overrideTarget.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        comissaoCentavos: novoCentavos,
+        motivo: restaurarAuto
+          ? "Restaurado para cálculo automático"
+          : overrideMotivo.trim(),
+      }),
+    });
+    if (ok) {
+      setOverrideTarget(null);
+      setOverrideValor("");
+      setOverrideMotivo("");
+    }
+  }
+
+  async function handleConcluir() {
     if (valorPagoParsedCentavos === null) {
       setError("Informe um valor a receber válido (ex.: 40,00 ou 0,00).");
+      return;
+    }
+    if (gorjetaCentavos === null) {
+      setError("Informe uma gorjeta válida (ex.: 10,00) ou deixe em branco.");
       return;
     }
     if (calculoPreview.erroValidacao) {
       setError(calculoPreview.erroValidacao);
       return;
     }
+    if (valorPagoParsedCentavos > 0 && !formaPagamento) {
+      setError("Escolha como recebeu o pagamento antes de concluir.");
+      return;
+    }
+
+    let pagamentosPayload:
+      | { forma: FormaPagamentoComanda; valor_centavos: number }[]
+      | null = null;
+    let formaPrincipal: FormaPagamento = formaPagamento ?? "outro";
+
+    if (valorPagoParsedCentavos > 0 && dividirPagamento && formaPagamento) {
+      const f1 = toFormaPagamentoComanda(formaPagamento);
+      const v1 = parseMoneyInputToCentavos(valorForma1);
+      if (v1 === null || v1 <= 0 || v1 >= valorPagoParsedCentavos) {
+        setError(
+          "Na divisão em 2 formas, o valor da 1ª forma deve ser maior que zero e menor que o total."
+        );
+        return;
+      }
+      const v2 = valorPagoParsedCentavos - v1;
+      const lista = [
+        { forma: f1, valor_centavos: v1 },
+        { forma: forma2, valor_centavos: v2 },
+      ];
+      const check = validarPagamentosDivididos({
+        valorPagoCentavos: valorPagoParsedCentavos,
+        pagamentos: lista,
+      });
+      if (!check.ok) {
+        setError(check.error);
+        return;
+      }
+      pagamentosPayload = lista;
+      formaPrincipal = check.formaPrincipal;
+    }
+
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/concluir`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          formaPagamento,
+          formaPagamento: formaPrincipal,
           origemCliente,
           valorPagoCentavos: valorPagoParsedCentavos,
           motivoAjuste: calculoPreview.exigeMotivo
@@ -387,6 +496,9 @@ export function FechamentoSheet({
               ? "vale_presente"
               : null,
           obsComanda: obsComanda.trim() || null,
+          pagamentos: pagamentosPayload,
+          gorjetaCentavos,
+          gorjetaForma: gorjetaCentavos > 0 ? gorjetaForma : null,
         }),
       }
     );
@@ -395,6 +507,9 @@ export function FechamentoSheet({
       setDraftRestored(false);
       setValorPagoEditado(null);
       setDescontoEditado(null);
+      setDividirPagamento(false);
+      setValorForma1("");
+      setGorjetaInput("");
       setModoAcao("normal");
     }
   }
@@ -518,16 +633,26 @@ export function FechamentoSheet({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ pin, motivo: motivoPin }),
             })
-          : await fetch(`/api/agenda/agendamentos/${agendamentoId}/pagamento`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                formaPagamento,
-                origemCliente,
-                pin,
-                motivo: motivoPin,
-              }),
-            });
+          : pinModal === "override_extra" && overrideTarget
+            ? await fetch(`/api/agenda/extras/${overrideTarget.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  comissaoCentavos: parseMoneyInputToCentavos(overrideValor),
+                  motivo: motivoPin,
+                  pin,
+                }),
+              })
+            : await fetch(`/api/agenda/agendamentos/${agendamentoId}/pagamento`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  formaPagamento,
+                  origemCliente,
+                  pin,
+                  motivo: motivoPin,
+                }),
+              });
       if (res.status === 401) {
         emitSessionExpired();
         setPinError("Sua sessão expirou.");
@@ -539,6 +664,9 @@ export function FechamentoSheet({
         return;
       }
       setPinModal(null);
+      setOverrideTarget(null);
+      setOverrideValor("");
+      setOverrideMotivo("");
       setConfirmReabrir(false);
       setEditandoPagamento(false);
       reloadDetail();
@@ -583,7 +711,7 @@ export function FechamentoSheet({
   const pctServico = detail?.comissaoPreview.pctServico ?? 0;
   const pctExtra = detail?.comissaoPreview.pctExtra ?? pctServico;
 
-  const calculoPreview = calcularComandaHalfUp({
+  const calculoPreviewBase = calcularComandaHalfUp({
     precoServicoCentavos: ag?.preco_servico_centavos ?? 0,
     extrasValorCentavos: extrasTotal,
     extrasComissaoCentavos: extrasComissaoTotal,
@@ -593,6 +721,43 @@ export function FechamentoSheet({
     motivoAjuste: motivoAjuste ?? null,
     obsComanda,
   });
+
+  const calculoItens = calcularComissaoExtrasComandaHalfUp({
+    precoServicoCentavos: ag?.preco_servico_centavos ?? 0,
+    valorPagoCentavos: valorPagoDisplayCentavos,
+    pctServico,
+    pctExtra,
+    motivoAjuste: motivoAjuste ?? null,
+    extras: extras.map((ex) => ({
+      tipo_item: ex.tipo_item ?? "produto",
+      valor_centavos: ex.valor_centavos,
+      preco_custo_centavos_snapshot: ex.preco_custo_centavos_snapshot ?? 0,
+      quantidade: ex.quantidade ?? 1,
+      comissao_centavos: ex.comissao_centavos,
+      comissao_override: Boolean(ex.comissao_override),
+    })),
+  });
+
+  const calculoPreview = {
+    ...calculoPreviewBase,
+    comissaoServicoCentavos: calculoItens.comissaoServicoCentavos,
+    comissaoExtrasCentavos: calculoItens.comissaoExtrasCentavos,
+    comissaoTotalCentavos: calculoItens.comissaoTotalCentavos,
+  };
+
+  const gorjetaCentavos =
+    gorjetaInput.trim() === "" ? 0 : parseMoneyInputToCentavos(gorjetaInput);
+  const valorForma1Centavos = parseMoneyInputToCentavos(valorForma1);
+  const valorForma2Centavos =
+    valorForma1Centavos !== null
+      ? Math.max(0, valorPagoDisplayCentavos - valorForma1Centavos)
+      : 0;
+  const splitValido =
+    !dividirPagamento ||
+    valorPagoDisplayCentavos === 0 ||
+    (valorForma1Centavos !== null &&
+      valorForma1Centavos > 0 &&
+      valorForma1Centavos < valorPagoDisplayCentavos);
 
   const comissaoTotal = ag
     ? ag.status === "concluido"
@@ -605,8 +770,10 @@ export function FechamentoSheet({
       ? descontoEditado
       : centavosToInput(Math.max(0, totalAtendimento - valorPagoDisplayCentavos));
   const podeConcluir =
-    Boolean(formaPagamento) &&
+    (valorPagoDisplayCentavos === 0 || Boolean(formaPagamento)) &&
     valorPagoParsedCentavos !== null &&
+    gorjetaCentavos !== null &&
+    splitValido &&
     !calculoPreview.erroValidacao;
 
   const dateFmt = new Intl.DateTimeFormat("pt-BR", {
@@ -741,76 +908,194 @@ export function FechamentoSheet({
                   {/* Extras lançados */}
                   {extras.length > 0 && (
                     <div className="space-y-1.5">
-                      {extras.map((ex) => (
-                        <div
-                          key={ex.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate font-semibold text-ink">
-                                {ex.descricao}
-                              </p>
-                              {ex.lancado_depois && (
-                                <span
-                                  title="Registrado em um dia posterior ao atendimento."
-                                  className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[9px] font-semibold text-warning-ink"
-                                >
-                                  <AlertTriangle className="h-2.5 w-2.5" />
-                                  Lançado depois
+                      {extras.map((ex) => {
+                        const isBebida = ex.tipo_item === "bebida";
+                        const isOverride = Boolean(ex.comissao_override);
+                        const qty = ex.quantidade ?? 1;
+                        const isEditingThis = overrideTarget?.id === ex.id;
+                        return (
+                          <div
+                            key={ex.id}
+                            className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-xs space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate font-semibold text-ink">
+                                    {qty > 1 ? `${qty}× ` : ""}
+                                    {ex.descricao}
+                                  </p>
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                                      isBebida
+                                        ? "bg-info-bg text-info-ink border border-info-border"
+                                        : "bg-accent-soft text-accent-ink border border-accent/30"
+                                    }`}
+                                  >
+                                    {isBebida && <Coffee className="h-2.5 w-2.5" />}
+                                    {isBebida ? "Bebida" : "Produto"}
+                                  </span>
+                                  {isOverride && (
+                                    <span className="rounded border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[9px] font-semibold text-warning-ink">
+                                      Manual
+                                    </span>
+                                  )}
+                                  {ex.lancado_depois && (
+                                    <span
+                                      title="Registrado em um dia posterior ao atendimento."
+                                      className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-bg px-1.5 py-0.5 text-[9px] font-semibold text-warning-ink"
+                                    >
+                                      <AlertTriangle className="h-2.5 w-2.5" />
+                                      Lançado depois
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="tabular-nums text-[11px] text-ink-muted">
+                                  {dateFmt.format(new Date(ex.registrado_em))}{" "}
+                                  {formatTimeInTz(ex.registrado_em, timeZone)}
+                                  {ex.registrado_por_nome
+                                    ? ` · por ${ex.registrado_por_nome}`
+                                    : ""}{" "}
+                                  · Comissão:{" "}
+                                  <span className="text-success-ink font-medium">
+                                    {formatBRL(ex.comissao_centavos)}
+                                    {isBebida && !isOverride
+                                      ? " (0%)"
+                                      : ` (${formatPct(ex.comissao_pct_snapshot)})`}
+                                  </span>
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="mr-1 font-bold tabular-nums text-ink">
+                                  {formatBRL(ex.valor_centavos)}
                                 </span>
-                              )}
+                                {isDonoDetail && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setOverrideTarget(isEditingThis ? null : ex);
+                                      setOverrideValor(centavosToInput(ex.comissao_centavos));
+                                      setOverrideMotivo(ex.comissao_override_motivo ?? "");
+                                    }}
+                                    title="Ajustar comissão deste item (somente Dono)"
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-accent-soft hover:text-accent-ink cursor-pointer"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleRemoveExtra(ex.id)}
+                                  title="Remover item"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <p className="tabular-nums text-[11px] text-ink-muted">
-                              {dateFmt.format(new Date(ex.registrado_em))}{" "}
-                              {formatTimeInTz(ex.registrado_em, timeZone)}
-                              {ex.registrado_por_nome
-                                ? ` · por ${ex.registrado_por_nome}`
-                                : ""}{" "}
-                              · Comissão:{" "}
-                              <span className="text-success-ink font-medium">
-                                {formatBRL(ex.comissao_centavos)} (
-                                {formatPct(ex.comissao_pct_snapshot)})
-                              </span>
-                            </p>
+                            {isEditingThis && isDonoDetail && (
+                              <div className="space-y-2 rounded-lg border border-accent/35 bg-accent-soft/35 p-2.5">
+                                <p className="text-[11px] font-semibold text-ink">
+                                  Ajuste manual de comissão (auditado)
+                                </p>
+                                <div className="grid grid-cols-[100px_1fr] gap-2">
+                                  <input
+                                    inputMode="decimal"
+                                    value={overrideValor}
+                                    onChange={(e) => setOverrideValor(e.target.value)}
+                                    placeholder="R$ 0,00"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold tabular-nums"
+                                  />
+                                  <input
+                                    value={overrideMotivo}
+                                    onChange={(e) => setOverrideMotivo(e.target.value)}
+                                    placeholder="Motivo obrigatório do ajuste..."
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                  />
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleSalvarOverrideExtra(false)}
+                                    className="h-7 rounded-lg bg-accent px-2.5 text-[11px] font-bold text-on-accent cursor-pointer"
+                                  >
+                                    Aplicar ajuste
+                                  </button>
+                                  {isOverride && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleSalvarOverrideExtra(true)}
+                                      className="h-7 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-ink cursor-pointer"
+                                    >
+                                      Restaurar automático
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setOverrideTarget(null)}
+                                    className="h-7 rounded-lg px-2 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
+                                  >
+                                    Fechar
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-bold tabular-nums text-ink">
-                              {formatBRL(ex.valor_centavos)}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => handleRemoveExtra(ex.id)}
-                              title="Remover extra"
-                              className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
-                  {/* Atalhos de 1 toque do catálogo */}
+                  {/* Quantidade rápida + Atalhos de 1 toque do catálogo */}
                   {extrasCatalogo.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {extrasCatalogo.map((srv) => (
-                        <button
-                          key={srv.id}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleAddExtraCatalogo(srv)}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-accent hover:bg-accent-soft hover:text-accent-ink disabled:opacity-50 cursor-pointer"
-                        >
-                          <Plus className="h-3.5 w-3.5 text-accent" />
-                          <span>{srv.nome}</span>
-                          <span className="tabular-nums text-ink-muted">
-                            {formatBRL(srv.preco_centavos)}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                        <span>Quantidade ao adicionar:</span>
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-1 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setExtraQtd((q) => Math.max(1, q - 1))}
+                            className="h-5 w-5 rounded text-xs font-bold hover:bg-surface-muted cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[18px] text-center font-bold tabular-nums text-ink">
+                            {extraQtd}
                           </span>
-                        </button>
-                      ))}
+                          <button
+                            type="button"
+                            onClick={() => setExtraQtd((q) => Math.min(20, q + 1))}
+                            className="h-5 w-5 rounded text-xs font-bold hover:bg-surface-muted cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {extrasCatalogo.map((srv) => (
+                          <button
+                            key={srv.id}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleAddExtraCatalogo(srv)}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-ink transition hover:border-accent hover:bg-accent-soft hover:text-accent-ink disabled:opacity-50 cursor-pointer"
+                          >
+                            {srv.tipo === "bebida" ? (
+                              <Coffee className="h-3 w-3 text-info-ink" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5 text-accent" />
+                            )}
+                            <span>{srv.nome}</span>
+                            <span className="tabular-nums text-ink-muted">
+                              {formatBRL(srv.preco_centavos)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -827,38 +1112,60 @@ export function FechamentoSheet({
                   ) : (
                     <form
                       onSubmit={handleAddExtraLivre}
-                      className="grid gap-2 border-t border-border-subtle pt-3 sm:grid-cols-[1fr_110px_auto]"
+                      className="space-y-2 border-t border-border-subtle pt-3"
                     >
-                      <input
-                        required
-                        value={extraDesc}
-                        onChange={(e) => setExtraDesc(e.target.value)}
-                        placeholder="Ex.: Pigmentação"
-                        className="h-10 rounded-lg border border-border-subtle bg-input px-3 text-xs focus:border-accent focus:outline-none"
-                      />
-                      <input
-                        required
-                        inputMode="decimal"
-                        value={extraValor}
-                        onChange={(e) => setExtraValor(e.target.value)}
-                        placeholder="R$ 30,00"
-                        className="h-10 rounded-lg border border-border-subtle bg-input px-3 text-xs tabular-nums focus:border-accent focus:outline-none"
-                      />
                       <div className="flex gap-1.5">
-                        <button
-                          type="submit"
-                          disabled={busy}
-                          className="h-10 flex-1 rounded-lg bg-accent px-3 text-xs font-bold text-on-accent hover:bg-accent-hover cursor-pointer"
-                        >
-                          Lançar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowExtraLivre(false)}
-                          className="h-10 w-10 rounded-lg border border-border-subtle text-ink-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                        {(["produto", "bebida"] as const).map((tp) => (
+                          <button
+                            key={tp}
+                            type="button"
+                            onClick={() => setExtraTipoLivre(tp)}
+                            className={`h-7 rounded-lg border px-2.5 text-[11px] font-semibold cursor-pointer ${
+                              extraTipoLivre === tp
+                                ? "border-accent bg-accent-soft text-accent-ink"
+                                : "border-border-subtle bg-surface text-ink-muted"
+                            }`}
+                          >
+                            {tp === "produto" ? "Produto" : "Bebida (0%)"}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-[1fr_110px_auto]">
+                        <input
+                          required
+                          value={extraDesc}
+                          onChange={(e) => setExtraDesc(e.target.value)}
+                          placeholder={
+                            extraTipoLivre === "bebida"
+                              ? "Ex.: Cerveja"
+                              : "Ex.: Pomada especial"
+                          }
+                          className="h-10 rounded-lg border border-border-subtle bg-input px-3 text-xs focus:border-accent focus:outline-none"
+                        />
+                        <input
+                          required
+                          inputMode="decimal"
+                          value={extraValor}
+                          onChange={(e) => setExtraValor(e.target.value)}
+                          placeholder="R$ 30,00"
+                          className="h-10 rounded-lg border border-border-subtle bg-input px-3 text-xs tabular-nums focus:border-accent focus:outline-none"
+                        />
+                        <div className="flex gap-1.5">
+                          <button
+                            type="submit"
+                            disabled={busy}
+                            className="h-10 flex-1 rounded-lg bg-accent px-3 text-xs font-bold text-on-accent hover:bg-accent-hover cursor-pointer"
+                          >
+                            Lançar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowExtraLivre(false)}
+                            className="h-10 w-10 rounded-lg border border-border-subtle text-ink-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </form>
                   )}
@@ -1048,18 +1355,38 @@ export function FechamentoSheet({
                     )}
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                         Recebido via:
                       </p>
-                      {!formaPagamento && (
+                      {valorPagoDisplayCentavos > 0 && !formaPagamento ? (
                         <span className="text-[11px] font-medium text-warning-ink">
                           Selecione para concluir
                         </span>
-                      )}
+                      ) : valorPagoDisplayCentavos > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = !dividirPagamento;
+                            setDividirPagamento(next);
+                            if (next && formaPagamento) {
+                              const half = Math.floor(valorPagoDisplayCentavos / 2);
+                              setValorForma1(centavosToInput(half));
+                              const alt = toFormaPagamentoComanda(formaPagamento) === "pix" ? "credito" : "pix";
+                              setForma2(alt);
+                            }
+                            setError(null);
+                          }}
+                          className="text-[11px] font-semibold text-accent-ink hover:underline cursor-pointer"
+                        >
+                          {dividirPagamento
+                            ? "Usar apenas 1 forma"
+                            : "+ Dividir em 2 formas"}
+                        </button>
+                      ) : null}
                     </div>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    <div className="grid grid-cols-3 gap-2">
                       {FORMAS_PAGAMENTO.map((fp) => (
                         <button
                           key={fp.value}
@@ -1068,7 +1395,7 @@ export function FechamentoSheet({
                             setFormaPagamento(fp.value);
                             setError(null);
                           }}
-                          className={`h-11 rounded-xl border text-xs font-semibold transition active:scale-[0.97] cursor-pointer ${
+                          className={`h-10 rounded-xl border text-xs font-semibold transition active:scale-[0.97] cursor-pointer ${
                             formaPagamento === fp.value
                               ? "border-accent bg-accent text-on-accent shadow-calm"
                               : "border-border-strong/60 bg-input text-ink hover:border-accent/60 hover:bg-accent-soft/40"
@@ -1077,6 +1404,104 @@ export function FechamentoSheet({
                           {fp.label}
                         </button>
                       ))}
+                    </div>
+
+                    {dividirPagamento && valorPagoDisplayCentavos > 0 && formaPagamento && (
+                      <div className="space-y-2.5 rounded-xl border border-accent/40 bg-accent-soft/35 p-3">
+                        <p className="text-[11px] font-bold text-ink">
+                          Pagamento dividido (soma exata:{" "}
+                          <span className="tabular-nums">
+                            {formatBRL(valorPagoDisplayCentavos)}
+                          </span>
+                          )
+                        </p>
+                        <div className="grid grid-cols-[1fr_110px] items-center gap-2 text-xs">
+                          <span className="font-semibold text-ink">
+                            1ª: {getPagamentoLabel(formaPagamento)}
+                          </span>
+                          <input
+                            inputMode="decimal"
+                            value={valorForma1}
+                            onChange={(e) => {
+                              setValorForma1(e.target.value);
+                              setError(null);
+                            }}
+                            placeholder="0,00"
+                            className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-right text-xs font-bold tabular-nums focus:border-accent focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-[1fr_110px] items-center gap-2 text-xs">
+                          <select
+                            value={forma2}
+                            onChange={(e) =>
+                              setForma2(e.target.value as FormaPagamentoComanda)
+                            }
+                            aria-label="Segunda forma de pagamento"
+                            className="h-9 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-semibold text-ink"
+                          >
+                            {FORMAS_PAGAMENTO_COMANDA.map((f) => (
+                              <option key={f.value} value={f.value}>
+                                2ª: {f.label}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex h-9 items-center justify-end rounded-lg border border-border-subtle bg-surface-muted/60 px-2.5 text-xs font-bold tabular-nums text-ink">
+                            {formatBRL(valorForma2Centavos)}
+                          </div>
+                        </div>
+                        {!splitValido && (
+                          <p className="text-[11px] font-semibold text-danger-ink">
+                            A 1ª forma deve ficar entre R$ 0,01 e{" "}
+                            {formatBRL(Math.max(0, valorPagoDisplayCentavos - 1))}.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Gorjeta separada (B13) */}
+                  <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/55 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="gorjetaInput"
+                        className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                      >
+                        Gorjeta <span className="font-normal normal-case">(opcional)</span>
+                      </label>
+                      <span className="text-[10px] text-ink-muted">
+                        Fora do faturamento e comissão
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-[1fr_130px] gap-2">
+                      <input
+                        id="gorjetaInput"
+                        inputMode="decimal"
+                        value={gorjetaInput}
+                        onChange={(e) => setGorjetaInput(e.target.value)}
+                        placeholder="0,00"
+                        className="h-9 rounded-lg border border-border-subtle bg-input px-3 text-xs font-semibold tabular-nums focus:border-accent focus:outline-none"
+                      />
+                      <select
+                        value={gorjetaForma}
+                        onChange={(e) =>
+                          setGorjetaForma(
+                            e.target.value as
+                              | "pix"
+                              | "credito"
+                              | "debito"
+                              | "dinheiro"
+                              | "outro"
+                          )
+                        }
+                        aria-label="Forma da gorjeta"
+                        className="h-9 rounded-lg border border-border-subtle bg-input px-2 text-xs text-ink"
+                      >
+                        <option value="pix">Pix</option>
+                        <option value="credito">Crédito</option>
+                        <option value="debito">Débito</option>
+                        <option value="dinheiro">Dinheiro</option>
+                        <option value="outro">Outro</option>
+                      </select>
                     </div>
                   </div>
 
@@ -1143,6 +1568,29 @@ export function FechamentoSheet({
                         {formatBRL(ag.valor_total_centavos)}
                       </span>
                     </div>
+                    {Number(ag.gorjeta ?? 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-success-ink/80">
+                          Gorjeta (separada · 100% barbeiro)
+                        </span>
+                        <span className="font-semibold tabular-nums text-ink">
+                          +{formatBRL(Math.round(Number(ag.gorjeta ?? 0) * 100))}
+                        </span>
+                      </div>
+                    )}
+                    {detail?.pagamentos && detail.pagamentos.length > 1 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {detail.pagamentos.map((pg) => (
+                          <span
+                            key={pg.id}
+                            className="rounded-md border border-success-border bg-surface px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink"
+                          >
+                            {getFormaPagamentoComandaLabel(pg.forma)}:{" "}
+                            {formatBRL(Math.round(pg.valor * 100))}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-success-ink/80">
                         Comissão serviço ({formatPct(ag.comissao_servico_pct_snapshot)})
@@ -1599,10 +2047,18 @@ export function FechamentoSheet({
         titulo={
           pinModal === "reabrir"
             ? "Reabrir comanda fechada"
-            : "Alterar pagamento da comanda"
+            : pinModal === "override_extra"
+              ? "Ajustar comissão do item"
+              : "Alterar pagamento da comanda"
         }
         descricao="Ação auditada. Informe o motivo e seu PIN individual de 4 dígitos."
-        confirmLabel={pinModal === "reabrir" ? "Reabrir" : "Confirmar ajuste"}
+        confirmLabel={
+          pinModal === "reabrir"
+            ? "Reabrir"
+            : pinModal === "override_extra"
+              ? "Aplicar ajuste"
+              : "Confirmar ajuste"
+        }
         busy={busy}
         error={pinError}
         onClose={() => {

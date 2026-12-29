@@ -2,6 +2,19 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { validarPagamentosDivididos } from "@/lib/items-and-cash";
+
+const pagamentoLinhaSchema = z.object({
+  forma: z.enum([
+    "pix",
+    "credito",
+    "debito",
+    "dinheiro",
+    "vale_presente",
+    "outro",
+  ]),
+  valor_centavos: z.number().int().positive(),
+});
 
 const concluirSchema = z.object({
   formaPagamento: z.enum([
@@ -9,6 +22,7 @@ const concluirSchema = z.object({
     "cartao_credito",
     "cartao_debito",
     "dinheiro",
+    "vale_presente",
     "outro",
   ]),
   origemCliente: z
@@ -28,6 +42,12 @@ const concluirSchema = z.object({
     .optional()
     .nullable(),
   obsComanda: z.string().trim().max(500).optional().nullable(),
+  pagamentos: z.array(pagamentoLinhaSchema).max(2).optional().nullable(),
+  gorjetaCentavos: z.number().int().min(0).optional().default(0),
+  gorjetaForma: z
+    .enum(["pix", "credito", "debito", "dinheiro", "outro"])
+    .optional()
+    .nullable(),
 });
 
 export async function POST(
@@ -65,18 +85,55 @@ export async function POST(
     );
   }
 
+  let formaPrincipal = parsed.data.formaPagamento;
+  if (
+    parsed.data.pagamentos &&
+    parsed.data.valorPagoCentavos !== undefined &&
+    parsed.data.valorPagoCentavos !== null
+  ) {
+    const check = validarPagamentosDivididos({
+      valorPagoCentavos: parsed.data.valorPagoCentavos,
+      pagamentos: parsed.data.pagamentos,
+    });
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: 400 });
+    }
+    formaPrincipal = check.formaPrincipal;
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("concluir_agendamento_v2", {
     p_agendamento_id: id,
-    p_forma_pagamento: parsed.data.formaPagamento,
+    p_forma_pagamento: formaPrincipal,
     p_origem_cliente: parsed.data.origemCliente ?? null,
     p_valor_pago_centavos: parsed.data.valorPagoCentavos ?? null,
     p_motivo_ajuste: parsed.data.motivoAjuste ?? null,
     p_obs_comanda: parsed.data.obsComanda ?? null,
+    p_pagamentos:
+      parsed.data.pagamentos && parsed.data.pagamentos.length > 0
+        ? parsed.data.pagamentos
+        : null,
+    p_gorjeta_centavos: parsed.data.gorjetaCentavos ?? 0,
+    p_gorjeta_forma:
+      parsed.data.gorjetaCentavos && parsed.data.gorjetaCentavos > 0
+        ? parsed.data.gorjetaForma ?? null
+        : null,
   });
 
   if (error) {
     const msg = error.message;
+    if (msg.includes("PAGAMENTOS_SOMA_INVALIDA")) {
+      return NextResponse.json(
+        { error: "A soma das formas de pagamento precisa igualar o valor a receber." },
+        { status: 400 }
+      );
+    }
+    if (msg.includes("MAXIMO_2_FORMAS_PAGAMENTO")) {
+      return NextResponse.json(
+        { error: "É permitido dividir em no máximo 2 formas de pagamento." },
+        { status: 400 }
+      );
+    }
     if (msg.includes("MOTIVO_AJUSTE_OBRIGATORIO")) {
       return NextResponse.json(
         {
@@ -111,7 +168,7 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            "Execute a migration 0014_comanda_editavel_remarcar.sql no SQL Editor do Supabase.",
+            "Execute a migration 0017_prompt6_produtos_estoque_caixa.sql no SQL Editor do Supabase.",
         },
         { status: 500 }
       );

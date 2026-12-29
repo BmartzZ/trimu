@@ -74,6 +74,7 @@ interface PainelPayload {
     faturamento_total_centavos: number;
     faturamento_servicos_centavos: number;
     faturamento_extras_centavos: number;
+    gorjetas_total_centavos?: number;
     faturamento_anterior_centavos: number;
     comissao_total_centavos: number;
     margem_loja_centavos: number;
@@ -215,6 +216,7 @@ const PAYMENT_COLORS = [
   "#4f86b8", // Crédito
   "#c29b56", // Débito
   "#8372b8", // Dinheiro
+  "#c47f4b", // Vale-presente
   "#6e7e99", // Outro
 ];
 
@@ -1178,6 +1180,18 @@ export function PainelView({
                     </div>
                   </div>
                 )}
+
+              {(payload.kpis.gorjetas_total_centavos ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg/45 px-4 py-2.5 text-xs text-info-ink">
+                  <span>
+                    <strong>Gorjetas no período (separadas):</strong> não somam no
+                    faturamento, imposto, taxa de cartão nem comissão percentual.
+                  </span>
+                  <strong className="tabular-nums text-ink">
+                    {formatBRL(payload.kpis.gorjetas_total_centavos ?? 0)}
+                  </strong>
+                </div>
+              )}
 
               {/* Linha 2: Métricas operacionais neutras (sem Dinheiro na mesa) */}
               <div className="grid gap-3.5 sm:grid-cols-2">

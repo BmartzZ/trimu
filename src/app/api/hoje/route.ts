@@ -192,7 +192,9 @@ export async function GET(request: Request) {
     });
 
   const allServicos = (servicosData ?? []) as Servico[];
-  const extrasCatalogo = allServicos.filter((s) => s.tipo === "extra_produto");
+  const extrasCatalogo = allServicos.filter(
+    (s) => s.tipo === "produto" || s.tipo === "bebida"
+  );
   const servicosAtivos = allServicos
     .filter((s) => s.tipo === "servico")
     .map((s) => ({ preco_centavos: s.preco_centavos, duracao_min: s.duracao_min }));

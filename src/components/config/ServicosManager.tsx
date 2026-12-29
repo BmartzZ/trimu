@@ -1,8 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, Power, Scissors, Sparkles, X } from "lucide-react";
+import {
+  Coffee,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  Power,
+  Scissors,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { centavosToInput, formatBRL, parseBRLToCentavos } from "@/lib/money";
 import { buildPartialPatch } from "@/lib/patch-diff";
 import { Switch } from "@/components/ui/Switch";
@@ -17,6 +28,9 @@ interface FormState {
   tipo: TipoServico;
   duracao_min: string;
   preco: string;
+  preco_custo: string;
+  estoque_minimo: string;
+  controlar_estoque: boolean;
   disponivel_online: boolean;
   ativo: boolean;
 }
@@ -28,9 +42,17 @@ const EMPTY_FORM: FormState = {
   tipo: "servico",
   duracao_min: "30",
   preco: "",
+  preco_custo: "0,00",
+  estoque_minimo: "0",
+  controlar_estoque: false,
   disponivel_online: true,
   ativo: true,
 };
+
+function custoToInput(valor?: number | null): string {
+  const num = Number(valor ?? 0);
+  return (Number.isFinite(num) ? Math.max(0, num) : 0).toFixed(2).replace(".", ",");
+}
 
 export function ServicosManager({ initialServicos }: { initialServicos: Servico[] }) {
   const router = useRouter();
@@ -52,6 +74,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       ...EMPTY_FORM,
       tipo,
       duracao_min: tipo === "servico" ? "30" : "0",
+      preco_custo: "0,00",
+      estoque_minimo: "0",
+      controlar_estoque: false,
       disponivel_online: tipo === "servico",
     });
     setModalOpen(true);
@@ -67,6 +92,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       tipo: s.tipo,
       duracao_min: String(s.duracao_min),
       preco: centavosToInput(s.preco_centavos),
+      preco_custo: custoToInput(s.preco_custo),
+      estoque_minimo: String(s.estoque_minimo ?? 0),
+      controlar_estoque: Boolean(s.controlar_estoque),
       disponivel_online: s.disponivel_online,
       ativo: s.ativo,
     });
@@ -83,6 +111,18 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       return;
     }
 
+    const custoCentavos =
+      form.tipo === "servico" ? 0 : parseBRLToCentavos(form.preco_custo || "0");
+    if (Number.isNaN(custoCentavos) || custoCentavos < 0) {
+      setError("Informe um preço de custo válido (ex.: 17,90).");
+      return;
+    }
+    const custoReais = Number((custoCentavos / 100).toFixed(2));
+    const estoqueMin =
+      form.tipo === "servico"
+        ? 0
+        : Math.max(0, Math.trunc(Number(form.estoque_minimo || 0)));
+
     setSaving(true);
     try {
       const url = form.id ? `/api/config/servicos/${form.id}` : "/api/config/servicos";
@@ -96,6 +136,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           tipo: editingOriginal.tipo,
           duracao_min: editingOriginal.duracao_min,
           preco_centavos: editingOriginal.preco_centavos,
+          preco_custo: Number(Number(editingOriginal.preco_custo ?? 0).toFixed(2)),
+          estoque_minimo: editingOriginal.estoque_minimo ?? 0,
+          controlar_estoque: Boolean(editingOriginal.controlar_estoque),
           disponivel_online:
             editingOriginal.tipo === "servico"
               ? editingOriginal.disponivel_online
@@ -108,6 +151,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           tipo: form.tipo,
           duracao_min: Number(form.duracao_min),
           preco_centavos: precoCentavos,
+          preco_custo: custoReais,
+          estoque_minimo: estoqueMin,
+          controlar_estoque: form.tipo === "servico" ? false : form.controlar_estoque,
           disponivel_online:
             form.tipo === "servico" ? form.disponivel_online : false,
           ativo: form.ativo,
@@ -131,6 +177,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           tipo: form.tipo,
           duracao_min: Number(form.duracao_min),
           preco_centavos: precoCentavos,
+          preco_custo: custoReais,
+          estoque_minimo: estoqueMin,
+          controlar_estoque: form.tipo === "servico" ? false : form.controlar_estoque,
           disponivel_online:
             form.tipo === "servico" ? form.disponivel_online : false,
           ativo: form.ativo,
@@ -191,7 +240,15 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
   }
 
   const principais = servicos.filter((s) => s.tipo === "servico");
-  const extras = servicos.filter((s) => s.tipo === "extra_produto");
+  const produtos = servicos.filter((s) => s.tipo === "produto");
+  const bebidas = servicos.filter((s) => s.tipo === "bebida");
+
+  const previewPrecoCent = parseBRLToCentavos(form.preco || "0");
+  const previewCustoCent = parseBRLToCentavos(form.preco_custo || "0");
+  const previewMargemCent =
+    !Number.isNaN(previewPrecoCent) && !Number.isNaN(previewCustoCent)
+      ? Math.max(0, previewPrecoCent - previewCustoCent)
+      : 0;
 
   function renderLista(items: Servico[], vazio: string) {
     if (items.length === 0) {
@@ -203,63 +260,100 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
     }
     return (
       <div className="divide-y divide-border-subtle">
-        {items.map((s) => (
-          <div
-            key={s.id}
-            className={`flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between ${
-              s.ativo ? "" : "opacity-55"
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-medium text-ink">{s.nome}</p>
-                {!s.ativo && (
-                  <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted">
-                    Inativo
-                  </span>
+        {items.map((s) => {
+          const custoCent = Math.round(Number(s.preco_custo ?? 0) * 100);
+          const margemCent = Math.max(0, s.preco_centavos - custoCent);
+          const estoqueBaixo =
+            Boolean(s.controlar_estoque) &&
+            (s.estoque_atual ?? 0) <= (s.estoque_minimo ?? 0);
+
+          return (
+            <div
+              key={s.id}
+              className={`flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between ${
+                s.ativo ? "" : "opacity-55"
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium text-ink">{s.nome}</p>
+                  {!s.ativo && (
+                    <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                      Inativo
+                    </span>
+                  )}
+                  {s.tipo === "servico" && s.ativo && !s.disponivel_online && (
+                    <span className="rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-ink">
+                      Só interno
+                    </span>
+                  )}
+                  {s.tipo === "bebida" && (
+                    <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                      Comissão 0%
+                    </span>
+                  )}
+                  {s.tipo !== "servico" && s.controlar_estoque && (
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                        estoqueBaixo
+                          ? "border-danger-border bg-danger-bg text-danger-ink"
+                          : "border-success-border bg-success-bg text-success-ink"
+                      }`}
+                    >
+                      Estoque: {s.estoque_atual ?? 0}
+                    </span>
+                  )}
+                </div>
+                {s.descricao && (
+                  <p className="mt-0.5 text-xs text-ink-muted">{s.descricao}</p>
                 )}
-                {s.tipo === "servico" && s.ativo && !s.disponivel_online && (
-                  <span className="rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-ink">
-                    Só interno
+                <p className="mt-1 text-xs tabular-nums text-ink-muted">
+                  <span className="font-semibold text-ink">
+                    {formatBRL(s.preco_centavos)}
                   </span>
-                )}
+                  {s.tipo === "servico" ? (
+                    ` · ${s.duracao_min} min`
+                  ) : s.tipo === "produto" ? (
+                    <>
+                      {` · Custo: ${formatBRL(custoCent)}`}
+                      {` · Margem: ${formatBRL(margemCent)}`}
+                      {s.duracao_min > 0 ? ` · ${s.duracao_min} min` : ""}
+                    </>
+                  ) : (
+                    <>
+                      {custoCent > 0 ? ` · Custo: ${formatBRL(custoCent)}` : ""}
+                      {" · Sem comissão ao barbeiro"}
+                    </>
+                  )}
+                </p>
               </div>
-              {s.descricao && (
-                <p className="mt-0.5 text-xs text-ink-muted">{s.descricao}</p>
-              )}
-              <p className="mt-1 text-xs tabular-nums text-ink-muted">
-                <span className="font-semibold text-ink">
-                  {formatBRL(s.preco_centavos)}
-                </span>
-                {s.duracao_min > 0 ? ` · ${s.duracao_min} min` : " · Produto / sem tempo extra"}
-              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openEdit(s)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (s.ativo) {
+                      setDesativandoServico(s);
+                    } else {
+                      void toggleAtivo(s);
+                    }
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  {s.ativo ? "Desativar" : "Reativar"}
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openEdit(s)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Editar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (s.ativo) {
-                    setDesativandoServico(s);
-                  } else {
-                    void toggleAtivo(s);
-                  }
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
-              >
-                <Power className="h-3.5 w-3.5" />
-                {s.ativo ? "Desativar" : "Reativar"}
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
@@ -271,6 +365,24 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           {actionError}
         </div>
       )}
+
+      {/* Aviso discreto para reclassificação + atalho para Estoque */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-ink-muted">
+          <strong className="text-ink">Regra de comissão (B3):</strong>{" "}
+          <strong>Produtos</strong> calculam comissão sobre o lucro{" "}
+          <span className="font-mono">(preço − custo) × %</span>.{" "}
+          <strong>Bebidas</strong> têm comissão sempre <strong>R$ 0,00</strong>.
+          Se algum item antigo era bebida, clique em <em>Editar</em> e altere o tipo.
+        </p>
+        <Link
+          href="/app/estoque"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-accent/40 bg-accent-soft px-3.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        >
+          <Package className="h-3.5 w-3.5" />
+          Gerenciar estoque
+        </Link>
+      </div>
 
       {/* Serviços principais */}
       <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
@@ -296,28 +408,52 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
         {renderLista(principais, "Nenhum serviço cadastrado ainda.")}
       </section>
 
-      {/* Catálogo rápido de extras e produtos */}
+      {/* Produtos com preço de custo e margem */}
       <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="flex items-center gap-2 font-semibold text-ink">
               <Sparkles className="h-4 w-4 text-success-ink" />
-              Extras e produtos rápidos
+              Produtos
             </h2>
             <p className="text-xs text-ink-muted">
-              Atalhos de 1 toque no fechamento do atendimento. Também é possível digitar valor livre.
+              Comissão calculada sobre <strong className="text-ink">preço − custo</strong> com arredondamento contábil (half-up).
             </p>
           </div>
           <button
             type="button"
-            onClick={() => openNew("extra_produto")}
+            onClick={() => openNew("produto")}
             className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-muted cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            Novo extra/produto
+            Novo produto
           </button>
         </div>
-        {renderLista(extras, "Nenhum extra ou produto cadastrado ainda.")}
+        {renderLista(produtos, "Nenhum produto cadastrado ainda.")}
+      </section>
+
+      {/* Bebidas (0% de comissão) */}
+      <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold text-ink">
+              <Coffee className="h-4 w-4 text-info-ink" />
+              Bebidas
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Água, café, cerveja, refrigerante etc. Comissão sempre <strong className="text-ink">R$ 0,00</strong>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openNew("bebida")}
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-muted cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Nova bebida
+          </button>
+        </div>
+        {renderLista(bebidas, "Nenhuma bebida cadastrada ainda.")}
       </section>
 
       {/* Modal */}
@@ -329,15 +465,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={
-              form.id
-                ? "Editar item"
-                : form.tipo === "servico"
-                  ? "Novo serviço"
-                  : "Novo extra ou produto"
-            }
+            aria-label={form.id ? "Editar item" : "Novo item"}
             onClick={(e) => e.stopPropagation()}
-            className="animate-trimu-sheet w-full max-w-md rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6"
+            className="animate-trimu-sheet max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-bold text-ink">
@@ -345,7 +475,9 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
                   ? "Editar item"
                   : form.tipo === "servico"
                     ? "Novo serviço"
-                    : "Novo extra / produto"}
+                    : form.tipo === "bebida"
+                      ? "Nova bebida"
+                      : "Novo produto"}
               </h3>
               <button
                 type="button"
@@ -363,13 +495,61 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
                 </div>
               )}
 
+              {/* Seletor de tipo: permite migrar produto <-> bebida facilmente */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Tipo do item
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { value: "servico", label: "Serviço" },
+                      { value: "produto", label: "Produto" },
+                      { value: "bebida", label: "Bebida" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          tipo: opt.value,
+                          duracao_min:
+                            opt.value === "servico"
+                              ? Number(f.duracao_min) < 5
+                                ? "30"
+                                : f.duracao_min
+                              : "0",
+                          disponivel_online:
+                            opt.value === "servico" ? f.disponivel_online : false,
+                        }))
+                      }
+                      className={`h-10 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                        form.tipo === opt.value
+                          ? "border-accent bg-accent text-on-accent"
+                          : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-ink">Nome</label>
                 <input
                   required
                   value={form.nome}
                   onChange={(e) => setForm((f) => ({ ...f, nome: e.target.value }))}
-                  placeholder={form.tipo === "servico" ? "Ex.: Corte degradê" : "Ex.: Pomada matte"}
+                  placeholder={
+                    form.tipo === "servico"
+                      ? "Ex.: Corte degradê"
+                      : form.tipo === "bebida"
+                        ? "Ex.: Água com gás"
+                        : "Ex.: Pomada matte"
+                  }
                   className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                 />
               </div>
@@ -388,29 +568,98 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">Preço (R$)</label>
+                  <label className="block text-sm font-medium text-ink">
+                    Preço de venda (R$)
+                  </label>
                   <input
                     required
                     inputMode="decimal"
                     value={form.preco}
                     onChange={(e) => setForm((f) => ({ ...f, preco: e.target.value }))}
-                    placeholder="50,00"
+                    placeholder="45,00"
                     className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">Duração (min)</label>
-                  <input
-                    required
-                    type="number"
-                    min={form.tipo === "servico" ? 5 : 0}
-                    max={480}
-                    value={form.duracao_min}
-                    onChange={(e) => setForm((f) => ({ ...f, duracao_min: e.target.value }))}
-                    className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
-                  />
-                </div>
+                {form.tipo === "servico" ? (
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-medium text-ink">
+                      Duração (min)
+                    </label>
+                    <input
+                      required
+                      type="number"
+                      min={5}
+                      max={480}
+                      value={form.duracao_min}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, duracao_min: e.target.value }))
+                      }
+                      className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-medium text-ink">
+                      Custo (R$)
+                    </label>
+                    <input
+                      inputMode="decimal"
+                      value={form.preco_custo}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, preco_custo: e.target.value }))
+                      }
+                      placeholder="17,90"
+                      className="h-11 w-full rounded-xl border border-border-subtle px-3.5 text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                    />
+                  </div>
+                )}
               </div>
+
+              {form.tipo === "produto" && (
+                <div className="rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5 text-xs text-ink-muted flex items-center justify-between">
+                  <span>Base de comissão (venda − custo)</span>
+                  <strong className="tabular-nums text-success-ink">
+                    {formatBRL(previewMargemCent)}
+                  </strong>
+                </div>
+              )}
+
+              {form.tipo === "bebida" && (
+                <div className="rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5 text-xs text-ink-muted">
+                  Bebidas sempre geram <strong>R$ 0,00</strong> de comissão automática.
+                </div>
+              )}
+
+              {form.tipo !== "servico" && (
+                <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas/60 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm text-ink">Controlar estoque deste item</span>
+                    <Switch
+                      checked={form.controlar_estoque}
+                      onChange={(checked) =>
+                        setForm((f) => ({ ...f, controlar_estoque: checked }))
+                      }
+                      label="Controlar estoque"
+                    />
+                  </div>
+                  {form.controlar_estoque && (
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="text-xs text-ink-muted">
+                        Estoque mínimo para alerta
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.estoque_minimo}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, estoque_minimo: e.target.value }))
+                        }
+                        className="h-9 w-24 rounded-lg border border-border-subtle bg-input px-2.5 text-right text-xs tabular-nums focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {form.tipo === "servico" && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5">

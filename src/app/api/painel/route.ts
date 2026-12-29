@@ -149,7 +149,7 @@ export async function GET(request: Request) {
   let agsPeriodoQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
+      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, gorjeta, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome), pagamentos:pagamentos_comanda(forma, valor)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .gte("inicio", startIso)
@@ -440,17 +440,49 @@ export async function GET(request: Request) {
     };
   });
 
-  // Mix por forma de pagamento
+  // Mix por forma de pagamento (split-aware via pagamentos_comanda; fallback legado)
   const pagMap = new Map<FormaPagamento, { qtd: number; valor_centavos: number }>();
   for (const fp of FORMAS_PAGAMENTO) {
     pagMap.set(fp.value, { qtd: 0, valor_centavos: 0 });
   }
+  let baseCartaoCentavos = 0;
+  let gorjetasTotalCentavos = 0;
   for (const a of concluidosPeriodo) {
-    const key = (a.forma_pagamento as FormaPagamento | null) ?? "outro";
-    const cur = pagMap.get(key) ?? { qtd: 0, valor_centavos: 0 };
-    cur.qtd += 1;
-    cur.valor_centavos += a.valor_total_centavos ?? 0;
-    pagMap.set(key, cur);
+    gorjetasTotalCentavos += Math.round(Number(a.gorjeta ?? 0) * 100);
+    const pgs =
+      ((a as { pagamentos?: { forma: string; valor: number }[] }).pagamentos ?? []);
+    if (pgs.length > 0 && (a.valor_total_centavos ?? 0) > 0) {
+      for (const pg of pgs) {
+        const legacyKey: FormaPagamento =
+          pg.forma === "credito"
+            ? "cartao_credito"
+            : pg.forma === "debito"
+              ? "cartao_debito"
+              : pg.forma === "pix" ||
+                  pg.forma === "dinheiro" ||
+                  pg.forma === "vale_presente"
+                ? (pg.forma as FormaPagamento)
+                : "outro";
+        const valCent = Math.round(Number(pg.valor ?? 0) * 100);
+        const cur = pagMap.get(legacyKey) ?? { qtd: 0, valor_centavos: 0 };
+        cur.qtd += 1;
+        cur.valor_centavos += valCent;
+        pagMap.set(legacyKey, cur);
+        if (legacyKey === "cartao_credito" || legacyKey === "cartao_debito") {
+          baseCartaoCentavos += valCent;
+        }
+      }
+    } else if ((a.valor_total_centavos ?? 0) > 0) {
+      const key = (a.forma_pagamento as FormaPagamento | null) ?? "outro";
+      const valCent = a.valor_total_centavos ?? 0;
+      const cur = pagMap.get(key) ?? { qtd: 0, valor_centavos: 0 };
+      cur.qtd += 1;
+      cur.valor_centavos += valCent;
+      pagMap.set(key, cur);
+      if (key === "cartao_credito" || key === "cartao_debito") {
+        baseCartaoCentavos += valCent;
+      }
+    }
   }
   const porPagamento = FORMAS_PAGAMENTO.map((fp) => {
     const stats = pagMap.get(fp.value)!;
@@ -770,15 +802,7 @@ export async function GET(request: Request) {
     spanDays,
   });
 
-  // B9: imposto e taxa de cartão em % (crédito + débito) com precisão HALF-UP
-  const baseCartaoCentavos = concluidosPeriodo
-    .filter(
-      (a) =>
-        a.forma_pagamento === "cartao_credito" ||
-        a.forma_pagamento === "cartao_debito"
-    )
-    .reduce((s, a) => s + (a.valor_total_centavos ?? 0), 0);
-
+  // B9: imposto e taxa de cartão em % (crédito + débito via pagamentos_comanda) com precisão HALF-UP
   const cfgTaxas = (isDono ? configTaxasResult.data : null) as {
     imposto_percentual?: number | string | null;
     taxa_cartao_percentual?: number | string | null;
@@ -884,6 +908,7 @@ export async function GET(request: Request) {
       faturamento_servicos_centavos: faturamentoServicos,
       faturamento_extras_centavos: faturamentoExtras,
       descontos_centavos: faturamentoDescontosCentavos,
+      gorjetas_total_centavos: gorjetasTotalCentavos,
       faturamento_anterior_centavos: faturamentoAnterior,
       comissao_total_centavos: comissaoTotal,
       margem_loja_centavos: Math.max(0, margemBrutaCentavos),

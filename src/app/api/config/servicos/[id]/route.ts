@@ -6,9 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 const partialServicoSchema = z.object({
   nome: z.string().trim().min(2, "Informe o nome do item.").optional(),
   descricao: z.string().trim().max(300).nullable().optional(),
-  tipo: z.enum(["servico", "extra_produto"]).optional(),
+  tipo: z.enum(["servico", "produto", "bebida"]).optional(),
   duracao_min: z.coerce.number().int().min(0).max(480).optional(),
   preco_centavos: z.coerce.number().int().min(0, "O preço não pode ser negativo.").optional(),
+  preco_custo: z.coerce.number().min(0, "O custo não pode ser negativo.").optional(),
+  estoque_minimo: z.coerce.number().int().min(0).optional(),
+  controlar_estoque: z.boolean().optional(),
   disponivel_online: z.boolean().optional(),
   ativo: z.boolean().optional(),
   expected_updated_at: z.string().optional(),
@@ -53,9 +56,21 @@ export async function PATCH(
   if (d.tipo !== undefined) updatePayload.tipo = d.tipo;
   if (d.duracao_min !== undefined) updatePayload.duracao_min = d.duracao_min;
   if (d.preco_centavos !== undefined) updatePayload.preco_centavos = d.preco_centavos;
+  if (d.preco_custo !== undefined) {
+    updatePayload.preco_custo =
+      d.tipo === "servico" ? 0 : Number(d.preco_custo.toFixed(2));
+  }
+  if (d.estoque_minimo !== undefined) updatePayload.estoque_minimo = d.estoque_minimo;
+  if (d.controlar_estoque !== undefined) {
+    updatePayload.controlar_estoque =
+      d.tipo === "servico" ? false : d.controlar_estoque;
+  }
   if (d.disponivel_online !== undefined) {
     updatePayload.disponivel_online =
-      d.tipo === "extra_produto" ? false : d.disponivel_online;
+      d.tipo !== "servico" ? false : d.disponivel_online;
+  }
+  if (d.tipo === "produto" || d.tipo === "bebida") {
+    updatePayload.disponivel_online = false;
   }
   if (d.ativo !== undefined) updatePayload.ativo = d.ativo;
 
