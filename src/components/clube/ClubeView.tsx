@@ -116,6 +116,15 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
   const [pctPadraoInput, setPctPadraoInput] = useState("");
   const [diasAlertaInput, setDiasAlertaInput] = useState("5");
   const [buscaAssinante, setBuscaAssinante] = useState("");
+  const [filtroStatus, setFiltroStatus] = useState<
+    "vigentes" | "todas" | "cancelada"
+  >("vigentes");
+
+  // Modal Cancelar / Remover do ciclo
+  const [cancelTarget, setCancelTarget] = useState<AssinaturaItem | null>(null);
+  const [cancelMotivo, setCancelMotivo] = useState("");
+  const [cancelSaving, setCancelSaving] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   // Modal Plano
   const [planoModalOpen, setPlanoModalOpen] = useState(false);
@@ -150,6 +159,7 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
   useEscapeKey(planoModalOpen, () => setPlanoModalOpen(false));
   useEscapeKey(assinModalOpen, () => setAssinModalOpen(false));
   useEscapeKey(Boolean(renovTarget), () => setRenovTarget(null));
+  useEscapeKey(Boolean(cancelTarget), () => setCancelTarget(null));
 
   async function reloadAll() {
     setError(null);
@@ -401,7 +411,45 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
     }
   }
 
+  async function handleCancelarAssinatura(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setCancelSaving(true);
+    setCancelError(null);
+    try {
+      const res = await fetch(
+        `/api/clube/assinaturas/${cancelTarget.id}/cancelar`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ motivo: cancelMotivo.trim() || null }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setCancelError(json.error ?? "Não foi possível cancelar a assinatura.");
+        return;
+      }
+      setCancelTarget(null);
+      setCancelMotivo("");
+      await reloadAll();
+    } catch {
+      setCancelError("Erro de conexão ao cancelar.");
+    } finally {
+      setCancelSaving(false);
+    }
+  }
+
   const assinaturasFiltradas = (payload?.assinaturas ?? []).filter((a) => {
+    if (
+      filtroStatus === "vigentes" &&
+      (a.status_efetivo === "cancelada" || a.status_efetivo === "renovada")
+    ) {
+      return false;
+    }
+    if (filtroStatus === "cancelada" && a.status_efetivo !== "cancelada") {
+      return false;
+    }
     const q = buscaAssinante.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -616,7 +664,10 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
         {(
           [
             { key: "alertas", label: `Alertas (${payload?.alertas.length ?? 0})` },
-            { key: "assinantes", label: `Assinantes (${payload?.assinaturas.length ?? 0})` },
+            {
+              key: "assinantes",
+              label: `Assinantes (${(payload?.assinaturas ?? []).filter((a) => a.status_efetivo !== "cancelada" && a.status_efetivo !== "renovada").length})`,
+            },
             { key: "planos", label: `Planos (${planos.length})` },
             { key: "rateio", label: "Rateio / Comissões" },
           ] as const
@@ -703,6 +754,17 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                     >
                       Renovar
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelTarget(a);
+                        setCancelMotivo("Não quis renovar");
+                        setCancelError(null);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-danger-border bg-danger-bg px-3 text-xs font-semibold text-danger-ink hover:opacity-90 cursor-pointer"
+                    >
+                      Encerrar
+                    </button>
                   </div>
                 </div>
               ))}
@@ -711,16 +773,40 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
         </section>
       ) : aba === "assinantes" ? (
         <section className="space-y-3">
-          <input
-            value={buscaAssinante}
-            onChange={(e) => setBuscaAssinante(e.target.value)}
-            placeholder="Buscar assinante por nome ou plano..."
-            className="h-10 w-full max-w-sm rounded-xl border border-border-subtle bg-surface px-3.5 text-sm focus:border-accent focus:outline-none"
-          />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <input
+              value={buscaAssinante}
+              onChange={(e) => setBuscaAssinante(e.target.value)}
+              placeholder="Buscar assinante por nome ou plano..."
+              className="h-10 w-full max-w-sm rounded-xl border border-border-subtle bg-surface px-3.5 text-sm focus:border-accent focus:outline-none"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { key: "vigentes", label: "Ativos / vencidos" },
+                  { key: "todas", label: "Todas" },
+                  { key: "cancelada", label: "Canceladas" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setFiltroStatus(opt.key)}
+                  className={`h-8 rounded-lg border px-2.5 text-[11px] font-semibold cursor-pointer ${
+                    filtroStatus === opt.key
+                      ? "border-accent bg-accent-soft text-accent-ink"
+                      : "border-border-subtle bg-surface text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="rounded-2xl border border-border-subtle bg-surface overflow-hidden">
             {assinaturasFiltradas.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-ink-muted">
-                Nenhum assinante cadastrado ainda.
+                Nenhum assinante encontrado para este filtro.
               </div>
             ) : (
               <div className="divide-y divide-border-subtle">
@@ -736,7 +822,8 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                           className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
                             a.status_efetivo === "ativa"
                               ? "border-success-border bg-success-bg text-success-ink"
-                              : a.status_efetivo === "vencida"
+                              : a.status_efetivo === "vencida" ||
+                                  a.status_efetivo === "cancelada"
                                 ? "border-danger-border bg-danger-bg text-danger-ink"
                                 : "border-border-subtle bg-surface-muted text-ink-muted"
                           }`}
@@ -752,19 +839,33 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                         Vendedor: {a.vendedor_nome}
                       </p>
                     </div>
-                    {a.status_efetivo !== "renovada" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenovTarget(a);
-                          setRenDataPag(payload?.todayStr ?? initialToday);
-                          setRenVendedorId(a.barbeiro_vendedor_id ?? "");
-                          setRenError(null);
-                        }}
-                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft px-3 text-xs font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
-                      >
-                        Renovar ciclo
-                      </button>
+                    {(a.status_efetivo === "ativa" ||
+                      a.status_efetivo === "vencida") && (
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenovTarget(a);
+                            setRenDataPag(payload?.todayStr ?? initialToday);
+                            setRenVendedorId(a.barbeiro_vendedor_id ?? "");
+                            setRenError(null);
+                          }}
+                          className="inline-flex h-9 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft px-3 text-xs font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
+                        >
+                          Renovar ciclo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCancelTarget(a);
+                            setCancelMotivo("");
+                            setCancelError(null);
+                          }}
+                          className="inline-flex h-9 items-center justify-center rounded-lg border border-danger-border bg-danger-bg px-3 text-xs font-semibold text-danger-ink hover:opacity-90 cursor-pointer"
+                        >
+                          Remover do ciclo
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -817,13 +918,17 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
         </section>
       ) : (
         <section className="rounded-2xl border border-border-subtle bg-surface overflow-hidden">
-          {(payload?.assinaturas ?? []).length === 0 ? (
+          {(payload?.assinaturas ?? []).filter(
+            (a) => a.status_efetivo !== "cancelada"
+          ).length === 0 ? (
             <div className="px-6 py-12 text-center text-sm text-ink-muted">
               Nenhuma comissão de Clube registrada ainda.
             </div>
           ) : (
             <div className="divide-y divide-border-subtle">
-              {(payload?.assinaturas ?? []).map((a) => (
+              {(payload?.assinaturas ?? [])
+                .filter((a) => a.status_efetivo !== "cancelada")
+                .map((a) => (
                 <div key={a.id} className="p-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1243,6 +1348,93 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                 >
                   {renSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                   Confirmar renovação
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Remover / Cancelar assinatura */}
+      {cancelTarget && (
+        <div
+          onClick={() => setCancelTarget(null)}
+          className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Remover assinante do ciclo"
+            onClick={(e) => e.stopPropagation()}
+            className="animate-trimu-sheet w-full max-w-md rounded-t-2xl border border-border-strong/70 bg-surface p-5 shadow-pop sm:rounded-2xl sm:p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-ink">
+                  Remover assinante do ciclo
+                </h3>
+                <p className="text-xs text-ink-muted">
+                  {cancelTarget.cliente_nome} · {cancelTarget.plano_nome}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="rounded-xl border border-danger-border bg-danger-bg/55 px-3 py-2 text-[11px] text-danger-ink">
+              A assinatura será marcada como <strong>cancelada</strong>: some dos alertas e da receita ativa, e as próximas comandas voltam a cobrar o valor normal. O histórico permanece salvo.
+            </p>
+            <form onSubmit={handleCancelarAssinatura} className="space-y-3">
+              {cancelError && (
+                <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-xs text-danger-ink">
+                  {cancelError}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Parou de pagar",
+                  "Não quis renovar",
+                  "Lançamento de teste",
+                  "Cancelamento solicitado",
+                ].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setCancelMotivo(m)}
+                    className={`h-7 rounded-lg border px-2 text-[11px] font-medium cursor-pointer ${
+                      cancelMotivo === m
+                        ? "border-danger-ink bg-danger-bg text-danger-ink"
+                        : "border-border-subtle bg-input text-ink-muted"
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={cancelMotivo}
+                onChange={(e) => setCancelMotivo(e.target.value)}
+                placeholder="Motivo opcional..."
+                className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm focus:border-accent focus:outline-none"
+              />
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(null)}
+                  className="h-10 flex-1 rounded-xl border border-border-subtle text-sm font-medium cursor-pointer"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="submit"
+                  disabled={cancelSaving}
+                  className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-danger-ink text-sm font-bold text-canvas disabled:opacity-60 cursor-pointer"
+                >
+                  {cancelSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Confirmar cancelamento
                 </button>
               </div>
             </form>
