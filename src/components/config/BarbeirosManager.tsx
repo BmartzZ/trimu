@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Camera, Loader2, Mail, Pencil, Plus, Power, Shield, Trash2, Users, X } from "lucide-react";
 import { getInitials } from "@/lib/dates";
-import { compressImageFile } from "@/lib/image-client";
+import { compressImageFile, validateImageFile } from "@/lib/image-client";
+import { ImageCropperModal } from "@/components/ui/ImageCropperModal";
 import { centavosToInput, formatBRL, formatPct, parseBRLToCentavos } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { Switch } from "@/components/ui/Switch";
@@ -51,6 +52,7 @@ export function BarbeirosManager({
   const [saving, setSaving] = useState(false);
   const [fotoUploading, setFotoUploading] = useState(false);
   const [fotoError, setFotoError] = useState<string | null>(null);
+  const [fotoCropFile, setFotoCropFile] = useState<File | null>(null);
   const fotoInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -115,19 +117,34 @@ export function BarbeirosManager({
     }
   }
 
-  async function handleBarberFotoFile(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleBarberFotoFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !editing) return;
     setFotoError(null);
+    try {
+      validateImageFile(file, 2 * 1024 * 1024, "2 MB");
+      setFotoCropFile(file);
+    } catch (err) {
+      setFotoError(err instanceof Error ? err.message : "Imagem inválida.");
+    }
+  }
+
+  async function handleConfirmBarberFotoCrop(croppedFile: File) {
+    setFotoCropFile(null);
+    if (!editing) return;
+    setFotoError(null);
     setFotoUploading(true);
     try {
-      const optimized = await compressImageFile(file, {
-        maxWidth: 320,
-        maxHeight: 320,
-        quality: 0.84,
-        mode: "cover",
-      });
+      const optimized =
+        croppedFile.size > 900 * 1024
+          ? await compressImageFile(croppedFile, {
+              maxWidth: 400,
+              maxHeight: 400,
+              quality: 0.74,
+              mode: "cover",
+            })
+          : croppedFile;
       const fd = new FormData();
       fd.append("file", optimized);
       const res = await fetch(`/api/admin/barbeiros/${editing.id}/foto`, {
@@ -148,7 +165,7 @@ export function BarbeirosManager({
       );
       router.refresh();
     } catch (err) {
-      setFotoError(err instanceof Error ? err.message : "Erro ao processar foto.");
+      setFotoError(err instanceof Error ? err.message : "Erro ao enviar foto.");
     } finally {
       setFotoUploading(false);
     }
@@ -651,6 +668,9 @@ export function BarbeirosManager({
                     {fotoError && (
                       <p className="text-[11px] text-danger-ink">{fotoError}</p>
                     )}
+                    <p className="text-[10px] text-ink-muted">
+                      JPG, PNG ou WebP · até 2 MB · recorte quadrado com guia circular (400×400 px).
+                    </p>
                   </div>
                 </div>
               )}
@@ -871,6 +891,20 @@ export function BarbeirosManager({
           }}
         />
       )}
+      <ImageCropperModal
+        open={Boolean(fotoCropFile)}
+        file={fotoCropFile}
+        title="Enquadrar foto do barbeiro"
+        description="Arraste e ajuste o zoom para centralizar o rosto dentro do círculo."
+        aspect={1}
+        shape="circle"
+        outputWidth={400}
+        outputHeight={400}
+        quality={0.85}
+        confirmLabel="Salvar foto"
+        onCancel={() => setFotoCropFile(null)}
+        onConfirm={(f) => void handleConfirmBarberFotoCrop(f)}
+      />
     </div>
   );
 }

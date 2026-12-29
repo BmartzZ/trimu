@@ -1,3 +1,17 @@
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+export function validateImageFile(file: File, maxBytes: number, maxLabel: string): void {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    throw new Error("Use apenas imagens JPG, PNG ou WebP.");
+  }
+  if (file.size === 0) {
+    throw new Error("O arquivo selecionado está vazio.");
+  }
+  if (file.size > maxBytes) {
+    throw new Error(`A imagem excede o limite de ${maxLabel}. Escolha um arquivo menor.`);
+  }
+}
+
 /**
  * Redimensiona e comprime imagens no navegador antes do upload para o Supabase Storage.
  * Mantém a qualidade nítida e garante arquivos leves (WebP/JPEG).
@@ -9,15 +23,15 @@ export async function compressImageFile(
     maxHeight: number;
     quality?: number;
     mode?: "cover" | "contain";
+    maxInputBytes?: number;
+    maxInputLabel?: string;
   }
 ): Promise<File> {
-  const allowed = ["image/jpeg", "image/png", "image/webp"];
-  if (!allowed.includes(file.type)) {
-    throw new Error("Use apenas imagens JPG, PNG ou WebP.");
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error("A imagem selecionada é muito grande (máx. 10 MB).");
-  }
+  validateImageFile(
+    file,
+    options.maxInputBytes ?? 10 * 1024 * 1024,
+    options.maxInputLabel ?? "10 MB"
+  );
 
   const bitmap = await createImageBitmap(file);
   const { maxWidth, maxHeight, quality = 0.85, mode = "contain" } = options;

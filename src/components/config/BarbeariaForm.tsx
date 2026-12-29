@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ExternalLink, ImagePlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { formatPhoneBR } from "@/lib/phone";
 import { slugify } from "@/lib/dates";
-import { compressImageFile } from "@/lib/image-client";
+import { compressImageFile, validateImageFile } from "@/lib/image-client";
+import { ImageCropperModal } from "@/components/ui/ImageCropperModal";
 import { CANAIS_LINKS_RASTREIO } from "@/lib/constants";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
 import { buildPartialPatch } from "@/lib/patch-diff";
@@ -183,21 +184,36 @@ export function BarbeariaForm({
   const [capaUrl, setCapaUrl] = useState<string | null>(barbearia.capa_url ?? null);
   const [capaUploading, setCapaUploading] = useState(false);
   const [capaError, setCapaError] = useState<string | null>(null);
+  const [capaCropFile, setCapaCropFile] = useState<File | null>(null);
   const capaInputRef = useRef<HTMLInputElement>(null);
 
-  async function handleCapaFile(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleCapaFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setCapaError(null);
+    try {
+      validateImageFile(file, 5 * 1024 * 1024, "5 MB");
+      setCapaCropFile(file);
+    } catch (err) {
+      setCapaError(err instanceof Error ? err.message : "Imagem inválida.");
+    }
+  }
+
+  async function handleConfirmCapaCrop(croppedFile: File) {
+    setCapaCropFile(null);
+    setCapaError(null);
     setCapaUploading(true);
     try {
-      const optimized = await compressImageFile(file, {
-        maxWidth: 1600,
-        maxHeight: 640,
-        quality: 0.82,
-        mode: "cover",
-      });
+      const optimized =
+        croppedFile.size > 1.8 * 1024 * 1024
+          ? await compressImageFile(croppedFile, {
+              maxWidth: 1600,
+              maxHeight: 640,
+              quality: 0.72,
+              mode: "cover",
+            })
+          : croppedFile;
       const fd = new FormData();
       fd.append("file", optimized);
       const res = await fetch("/api/config/capa", { method: "POST", body: fd });
@@ -209,7 +225,7 @@ export function BarbeariaForm({
       setCapaUrl(json.capa_url as string);
       router.refresh();
     } catch (err) {
-      setCapaError(err instanceof Error ? err.message : "Erro ao processar imagem.");
+      setCapaError(err instanceof Error ? err.message : "Erro ao enviar imagem.");
     } finally {
       setCapaUploading(false);
     }
@@ -565,7 +581,25 @@ export function BarbeariaForm({
             {capaError}
           </div>
         )}
+        <p className="text-[11px] text-ink-muted">
+          JPG, PNG ou WebP · até <strong className="text-ink">5 MB</strong> · recorte horizontal com compressão automática para WebP (1600×640 px).
+        </p>
       </div>
+
+      <ImageCropperModal
+        open={Boolean(capaCropFile)}
+        file={capaCropFile}
+        title="Enquadrar foto de capa"
+        description="Arraste e ajuste o zoom para escolher exatamente a faixa que aparecerá no topo do seu link."
+        aspect={1600 / 640}
+        shape="rect"
+        outputWidth={1600}
+        outputHeight={640}
+        quality={0.84}
+        confirmLabel="Salvar capa"
+        onCancel={() => setCapaCropFile(null)}
+        onConfirm={(f) => void handleConfirmCapaCrop(f)}
+      />
 
       <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm space-y-5">
         <div>
