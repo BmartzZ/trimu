@@ -120,24 +120,6 @@ create trigger trg_assinaturas_clube_updated_at
 
 alter table public.assinaturas_clube enable row level security;
 
-drop policy if exists assinaturas_clube_select on public.assinaturas_clube;
-create policy assinaturas_clube_select on public.assinaturas_clube
-  for select to authenticated
-  using (
-    barbearia_id = public.meu_barbearia_id()
-    and (
-      public.meu_papel() = 'dono'
-      or barbeiro_vendedor_id = public.meu_barbeiro_id()
-      or exists (
-        select 1
-        from public.visitas_clube vc
-        where vc.assinatura_id = assinaturas_clube.id
-          and vc.barbearia_id = public.meu_barbearia_id()
-          and vc.barbeiro_atendente_id = public.meu_barbeiro_id()
-      )
-    )
-  );
-
 drop policy if exists assinaturas_clube_write_dono on public.assinaturas_clube;
 create policy assinaturas_clube_write_dono on public.assinaturas_clube
   for all to authenticated
@@ -185,8 +167,24 @@ create policy visitas_clube_write_dono on public.visitas_clube
   using (barbearia_id = public.meu_barbearia_id() and public.meu_papel() = 'dono')
   with check (barbearia_id = public.meu_barbearia_id() and public.meu_papel() = 'dono');
 
--- Nota: como assinaturas_clube_select referencia visitas_clube, criamos ambas em ordem segura acima.
--- Garante que não há recursão de policy (visitas_clube_select NÃO referencia assinaturas_clube).
+-- Criada após visitas_clube existir (sem recursão: visitas_clube_select não referencia assinaturas_clube)
+drop policy if exists assinaturas_clube_select on public.assinaturas_clube;
+create policy assinaturas_clube_select on public.assinaturas_clube
+  for select to authenticated
+  using (
+    barbearia_id = public.meu_barbearia_id()
+    and (
+      public.meu_papel() = 'dono'
+      or barbeiro_vendedor_id = public.meu_barbeiro_id()
+      or exists (
+        select 1
+        from public.visitas_clube vc
+        where vc.assinatura_id = assinaturas_clube.id
+          and vc.barbearia_id = public.meu_barbearia_id()
+          and vc.barbeiro_atendente_id = public.meu_barbeiro_id()
+      )
+    )
+  );
 
 -- ============================================================
 -- 7) Atualiza concluir_agendamento_v2 (regra Visita do Clube + extras sem distorção)
