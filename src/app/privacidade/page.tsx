@@ -111,30 +111,37 @@ export default function PrivacidadePage() {
           </h2>
           <div className="rounded-2xl border border-border-subtle bg-surface p-5 space-y-3 text-sm">
             <div className="space-y-1">
-              <p className="font-semibold text-ink">Totais operacionais agregados (sempre)</p>
+              <p className="font-semibold text-ink">Métricas de uso e operação (sempre)</p>
               <p className="text-ink-muted leading-relaxed">
-                Para melhorar o serviço e oferecer suporte proativo, a plataforma
-                acompanha apenas volumes agregados e sem dados pessoais: quantidade
-                de agendamentos, faltas, cancelamentos, categorias de serviços mais
-                vendidas e quais módulos estão em uso.
+                Para manter a estabilidade, evoluir o produto e oferecer suporte
+                proativo, a plataforma acompanha apenas volumes agregados e sem
+                identificação de clientes: quantidade de agendamentos, faltas,
+                cancelamentos, categorias de serviços mais vendidas e recursos
+                utilizados.
               </p>
             </div>
             <div className="border-t border-border-subtle pt-3 space-y-1">
-              <p className="font-semibold text-ink">Faturamento em reais (opcional)</p>
+              <p className="font-semibold text-ink">
+                Comparativos de mercado e acompanhamento (opcional)
+              </p>
               <p className="text-ink-muted leading-relaxed">
-                Vem <strong>desligado por padrão</strong>. O dono da barbearia
-                pode autorizar ou desligar esse compartilhamento quando quiser em{" "}
-                <strong className="text-ink">Configurações → Privacidade</strong>.
-                Ao desligar, os valores deixam de aparecer imediatamente para a
-                equipe Trimu.
+                Vem <strong>desligado por padrão</strong>. Ao ativar em{" "}
+                <strong className="text-ink">Configurações → Privacidade</strong>,
+                o dono autoriza de forma confidencial o uso dos{" "}
+                <strong className="text-ink">totais de faturamento em reais (R$)</strong>{" "}
+                para receber comparativos do setor, alertas de desempenho e
+                recomendações de crescimento. Ao desligar, os valores deixam de
+                ficar visíveis imediatamente para a equipe Trimu — inclusive os
+                antigos.
               </p>
             </div>
             <div className="border-t border-border-subtle pt-3 space-y-1">
-              <p className="font-semibold text-ink">Dados de clientes (nunca)</p>
+              <p className="font-semibold text-ink">Dados pessoais dos clientes (nunca)</p>
               <p className="text-ink-muted leading-relaxed">
-                Nome, telefone, e-mail e histórico individual dos clientes{" "}
+                Nome, WhatsApp, e-mail e histórico individual ficam estritamente
+                isolados na conta da barbearia e{" "}
                 <strong className="text-ink">nunca</strong> são compartilhados
-                com a gestão da plataforma.
+                com a Trimu ou terceiros.
               </p>
             </div>
           </div>

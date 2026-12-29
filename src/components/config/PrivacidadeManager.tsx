@@ -130,11 +130,12 @@ export function PrivacidadeManager({
               </span>
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-ink">
-                  Totais operacionais (sem dados de clientes)
+                  Métricas de uso e operação
                 </p>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  Quantidade de agendamentos, faltas, cancelamentos, categorias
-                  de serviços mais vendidas e funções usadas.
+                  Volumes agregados e sem identificação de clientes (agendamentos,
+                  faltas, cancelamentos, categorias mais vendidas e recursos
+                  utilizados) para manter a estabilidade e evoluir a plataforma.
                 </p>
               </div>
             </div>
@@ -164,7 +165,7 @@ export function PrivacidadeManager({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold text-ink">
-                    Faturamento em reais (R$)
+                    Comparativos de mercado e acompanhamento
                   </p>
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -173,13 +174,18 @@ export function PrivacidadeManager({
                         : "border-border-subtle bg-surface-muted text-ink-muted"
                     }`}
                   >
-                    {compartilhar ? "Autorizado" : "Desligado"}
+                    {compartilhar ? "Ativo" : "Desligado"}
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  Opcional. Ao ativar, você pode receber comparativos e convites
-                  de acompanhamento mais úteis da equipe Trimu. Se desligar, os
-                  valores deixam de aparecer imediatamente — inclusive os antigos.
+                  Opcional. Permite que a Trimu visualize apenas os{" "}
+                  <strong className="font-medium text-ink">
+                    totais de faturamento em reais (R$)
+                  </strong>{" "}
+                  para oferecer comparativos do setor, alertas de desempenho e
+                  recomendações de crescimento sob medida. Se desligar, os
+                  valores deixam de ficar visíveis imediatamente — inclusive os
+                  registros antigos.
                 </p>
                 {formattedDate && (
                   <p className="pt-0.5 text-[11px] text-ink-muted/90">
@@ -201,7 +207,7 @@ export function PrivacidadeManager({
                 checked={compartilhar}
                 disabled={saving}
                 onChange={handleToggle}
-                label="Autorizar compartilhamento do faturamento em reais"
+                label="Ativar comparativos e insights financeiros (faturamento em reais)"
               />
             </div>
           </div>
@@ -214,12 +220,12 @@ export function PrivacidadeManager({
               </span>
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-ink">
-                  Dados dos seus clientes
+                  Dados pessoais dos seus clientes
                 </p>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  Nome, telefone, e-mail e histórico individual de atendimentos
-                  ficam isolados na sua conta e nunca são enviados para o painel
-                  da plataforma.
+                  Nome, WhatsApp, e-mail e histórico individual ficam
+                  estritamente isolados na sua conta e nunca são compartilhados
+                  com a Trimu ou terceiros.
                 </p>
               </div>
             </div>

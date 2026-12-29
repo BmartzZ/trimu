@@ -210,11 +210,12 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
         />
         <span className="space-y-0.5 text-xs leading-relaxed text-ink-muted">
           <span className="block font-semibold text-ink">
-            Autorizo compartilhar o faturamento em reais (R$) com a Trimu{" "}
+            Ativar comparativos e acompanhamento financeiro{" "}
             <span className="font-normal text-ink-muted">(opcional)</span>
           </span>
-          Ajuda a receber comparativos e convites de acompanhamento. Você pode
-          ligar ou desligar quando quiser nas configurações.{" "}
+          Permite que a Trimu use de forma confidencial apenas os totais de
+          faturamento (R$) para gerar comparativos do setor, alertas e
+          recomendações para a sua barbearia. Você pode desligar quando quiser.{" "}
           <strong className="font-medium text-ink">
             Dados de clientes nunca são compartilhados.
           </strong>
