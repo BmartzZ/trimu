@@ -177,6 +177,19 @@ export type MotivoAjusteComanda =
   | "desconto"
   | "outro";
 
+export interface MetaMensal {
+  id: string;
+  barbearia_id: string;
+  mes_ano: string;
+  barbeiro_id: string | null;
+  meta_servicos_centavos: number;
+  meta_produtos_centavos: number;
+  meta_produtos_qtd: number;
+  meta_clubes_qtd: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AuditLog {
   id: string;
   barbearia_id: string;
@@ -235,6 +248,7 @@ export interface Barbearia {
   telefone_whatsapp: string | null;
   endereco: string | null;
   logo_url: string | null;
+  capa_url?: string | null;
   fuso_horario: string;
   intervalo_grade_min: number;
   antecedencia_minima_min: number;

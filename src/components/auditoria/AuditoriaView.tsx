@@ -51,6 +51,7 @@ const ENTIDADE_LABELS: Record<string, string> = {
   admin_pins: "PIN de segurança",
   pin_admin: "PIN de segurança",
   autenticacao: "Acesso / Login",
+  metas_mensais: "Metas mensais",
   custos_fixos: "Custos fixos",
 };
 
@@ -99,6 +100,7 @@ const ACAO_LABELS: Record<string, string> = {
   pin_definido: "PIN cadastrado/trocado",
   pin_atualizado: "PIN cadastrado/trocado",
   login_realizado: "Login realizado",
+  meta_mensal_salva: "Meta mensal salva",
   compartilhamento_alterado: "Privacidade alterada",
 };
 

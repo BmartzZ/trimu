@@ -32,6 +32,7 @@ interface PublicBarbearia {
   nome: string;
   slug: string;
   logo_url: string | null;
+  capa_url?: string | null;
   telefone_whatsapp: string | null;
   endereco: string | null;
   antecedencia_maxima_dias: number;
@@ -51,6 +52,7 @@ interface PublicBarbeiro {
   nome: string;
   apelido: string | null;
   cor_agenda: string;
+  foto_url?: string | null;
 }
 
 interface DateOption {
@@ -240,6 +242,17 @@ export function PublicBookingFlow({
     <div className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
       {/* Cabeçalho da barbearia */}
+      {barbearia.capa_url && (
+        <div className="relative h-36 w-full overflow-hidden bg-surface-muted sm:h-48">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={barbearia.capa_url}
+            alt={`Capa da ${barbearia.nome}`}
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-canvas/85 via-canvas/20 to-transparent" />
+        </div>
+      )}
       <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface md:bg-surface/85 md:backdrop-blur-md">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -475,12 +488,21 @@ export function PublicBookingFlow({
                         : "border-border-subtle bg-surface hover:border-accent/60"
                     }`}
                   >
-                    <span
-                      className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                      style={{ backgroundColor: b.cor_agenda }}
-                    >
-                      {getInitials(b.nome)}
-                    </span>
+                    {b.foto_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={b.foto_url}
+                        alt={b.apelido || b.nome}
+                        className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                        style={{ backgroundColor: b.cor_agenda }}
+                      >
+                        {getInitials(b.nome)}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-ink">
                         {b.apelido || b.nome}

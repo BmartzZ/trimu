@@ -61,26 +61,43 @@ export default async function PublicBarbeariaPage({
     parseOrigemParam(sp.origem) ?? parseOrigemParam(sp.utm_source);
   const admin = createAdminClient();
 
-  const { data: barbearia } = await admin
+  let barbearia: Pick<
+    Barbearia,
+    | "id"
+    | "nome"
+    | "slug"
+    | "logo_url"
+    | "capa_url"
+    | "telefone_whatsapp"
+    | "endereco"
+    | "antecedencia_maxima_dias"
+    | "fuso_horario"
+  > | null = null;
+
+  const barbRes = await admin
     .from("barbearias")
     .select(
-      "id, nome, slug, logo_url, telefone_whatsapp, endereco, antecedencia_maxima_dias, fuso_horario"
+      "id, nome, slug, logo_url, capa_url, telefone_whatsapp, endereco, antecedencia_maxima_dias, fuso_horario"
     )
     .eq("slug", slug.toLowerCase())
     .eq("ativo", true)
-    .maybeSingle<
-      Pick<
-        Barbearia,
-        | "id"
-        | "nome"
-        | "slug"
-        | "logo_url"
-        | "telefone_whatsapp"
-        | "endereco"
-        | "antecedencia_maxima_dias"
-        | "fuso_horario"
-      >
-    >();
+    .maybeSingle();
+
+  if (barbRes.error && (barbRes.error.message ?? "").includes("capa_url")) {
+    const fallback = await admin
+      .from("barbearias")
+      .select(
+        "id, nome, slug, logo_url, telefone_whatsapp, endereco, antecedencia_maxima_dias, fuso_horario"
+      )
+      .eq("slug", slug.toLowerCase())
+      .eq("ativo", true)
+      .maybeSingle();
+    barbearia = fallback.data
+      ? { ...fallback.data, capa_url: null }
+      : null;
+  } else {
+    barbearia = (barbRes.data as typeof barbearia) ?? null;
+  }
 
   if (!barbearia) {
     notFound();
@@ -97,7 +114,7 @@ export default async function PublicBarbeariaPage({
       .order("ordem", { ascending: true }),
     admin
       .from("barbeiros")
-      .select("id, nome, apelido, cor_agenda")
+      .select("id, nome, apelido, cor_agenda, foto_url")
       .eq("barbearia_id", barbearia.id)
       .eq("ativo", true)
       .eq("aceita_agendamento_online", true)

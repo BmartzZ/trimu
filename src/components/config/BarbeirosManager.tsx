@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Mail, Pencil, Plus, Power, Shield, Users, X } from "lucide-react";
+import { AlertTriangle, Camera, Loader2, Mail, Pencil, Plus, Power, Shield, Trash2, Users, X } from "lucide-react";
 import { getInitials } from "@/lib/dates";
+import { compressImageFile } from "@/lib/image-client";
 import { centavosToInput, formatBRL, formatPct, parseBRLToCentavos } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { Switch } from "@/components/ui/Switch";
@@ -48,6 +49,9 @@ export function BarbeirosManager({
   const [minimoBarbPct, setMinimoBarbPct] = useState("");
   const [aceitaOnline, setAceitaOnline] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [fotoUploading, setFotoUploading] = useState(false);
+  const [fotoError, setFotoError] = useState<string | null>(null);
+  const fotoInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [desligandoBarb, setDesligandoBarb] = useState<BarbeiroComEmail | null>(null);
@@ -108,6 +112,72 @@ export function BarbeirosManager({
       setActionError("Erro de conexão ao salvar mínimo garantido.");
     } finally {
       setSavingMinimoCfg(false);
+    }
+  }
+
+  async function handleBarberFotoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !editing) return;
+    setFotoError(null);
+    setFotoUploading(true);
+    try {
+      const optimized = await compressImageFile(file, {
+        maxWidth: 320,
+        maxHeight: 320,
+        quality: 0.84,
+        mode: "cover",
+      });
+      const fd = new FormData();
+      fd.append("file", optimized);
+      const res = await fetch(`/api/admin/barbeiros/${editing.id}/foto`, {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFotoError(json.error ?? "Não foi possível enviar a foto.");
+        return;
+      }
+      const novaUrl = json.foto_url as string;
+      setEditing((prev) => (prev ? { ...prev, foto_url: novaUrl } : prev));
+      setBarbeiros((prev) =>
+        prev.map((item) =>
+          item.id === editing.id ? { ...item, foto_url: novaUrl } : item
+        )
+      );
+      router.refresh();
+    } catch (err) {
+      setFotoError(err instanceof Error ? err.message : "Erro ao processar foto.");
+    } finally {
+      setFotoUploading(false);
+    }
+  }
+
+  async function handleRemoveBarberFoto() {
+    if (!editing) return;
+    setFotoError(null);
+    setFotoUploading(true);
+    try {
+      const res = await fetch(`/api/admin/barbeiros/${editing.id}/foto`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFotoError(json.error ?? "Não foi possível remover a foto.");
+        return;
+      }
+      setEditing((prev) => (prev ? { ...prev, foto_url: null } : prev));
+      setBarbeiros((prev) =>
+        prev.map((item) =>
+          item.id === editing.id ? { ...item, foto_url: null } : item
+        )
+      );
+      router.refresh();
+    } catch {
+      setFotoError("Erro de conexão ao remover foto.");
+    } finally {
+      setFotoUploading(false);
     }
   }
 
@@ -397,12 +467,21 @@ export function BarbeirosManager({
               }`}
             >
               <div className="flex items-start gap-3">
-                <span
-                  className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                  style={{ backgroundColor: b.cor_agenda }}
-                >
-                  {getInitials(b.nome)}
-                </span>
+                {b.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={b.foto_url}
+                    alt={b.nome}
+                    className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
+                  />
+                ) : (
+                  <span
+                    className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                    style={{ backgroundColor: b.cor_agenda }}
+                  >
+                    {getInitials(b.nome)}
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold text-ink">{b.nome}</p>
@@ -514,6 +593,65 @@ export function BarbeirosManager({
               {error && (
                 <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-ink">
                   {error}
+                </div>
+              )}
+
+              {editing && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-canvas/55 p-3">
+                  {editing.foto_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={editing.foto_url}
+                      alt={editing.nome}
+                      className="h-12 w-12 shrink-0 rounded-xl border border-border-subtle object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                      style={{ backgroundColor: cor }}
+                    >
+                      {getInitials(nome || editing.nome)}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-xs font-semibold text-ink">Foto do profissional</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <input
+                        ref={fotoInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => void handleBarberFotoFile(e)}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={fotoUploading}
+                        onClick={() => fotoInputRef.current?.click()}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-ink hover:bg-surface-muted disabled:opacity-60 cursor-pointer"
+                      >
+                        {fotoUploading ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Camera className="h-3 w-3 text-accent" />
+                        )}
+                        {editing.foto_url ? "Trocar foto" : "Enviar foto"}
+                      </button>
+                      {editing.foto_url && (
+                        <button
+                          type="button"
+                          disabled={fotoUploading}
+                          onClick={() => void handleRemoveBarberFoto()}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-danger-border bg-danger-bg px-2.5 text-[11px] font-semibold text-danger-ink disabled:opacity-60 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Remover
+                        </button>
+                      )}
+                    </div>
+                    {fotoError && (
+                      <p className="text-[11px] text-danger-ink">{fotoError}</p>
+                    )}
+                  </div>
                 </div>
               )}
 

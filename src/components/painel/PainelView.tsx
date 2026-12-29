@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { formatBRL } from "@/lib/money";
 import { getInitials } from "@/lib/dates";
+import { PainelGestaoSection } from "@/components/painel/PainelGestaoSection";
 import { buildWhatsAppUrl, formatPhoneBR } from "@/lib/phone";
 import {
   addDaysToDateStr,
@@ -2326,6 +2327,9 @@ export function PainelView({
           })()}
         </div>
       ) : null}
+
+      {/* Prompt 8: Central de avisos, Metas mensais e Evolução 10 métricas por barbeiro (somente dono) */}
+      {isDono && <PainelGestaoSection initialMes={todayStr.slice(0, 7)} />}
     </div>
   );
 }
