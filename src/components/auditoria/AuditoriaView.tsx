@@ -50,6 +50,7 @@ const ENTIDADE_LABELS: Record<string, string> = {
   configuracoes_barbearia: "Configurações",
   admin_pins: "PIN de segurança",
   pin_admin: "PIN de segurança",
+  autenticacao: "Acesso / Login",
   custos_fixos: "Custos fixos",
 };
 
@@ -97,6 +98,7 @@ const ACAO_LABELS: Record<string, string> = {
   pin_bloqueado: "PIN bloqueado por tentativas",
   pin_definido: "PIN cadastrado/trocado",
   pin_atualizado: "PIN cadastrado/trocado",
+  login_realizado: "Login realizado",
   compartilhamento_alterado: "Privacidade alterada",
 };
 

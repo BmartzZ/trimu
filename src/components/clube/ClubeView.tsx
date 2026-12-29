@@ -140,6 +140,7 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
   // Modal Nova Assinatura
   const [assinModalOpen, setAssinModalOpen] = useState(false);
   const [asClienteId, setAsClienteId] = useState("");
+  const [asClienteBusca, setAsClienteBusca] = useState("");
   const [asPlanoId, setAsPlanoId] = useState("");
   const [asDataPag, setAsDataPag] = useState(initialToday);
   const [asVendedorId, setAsVendedorId] = useState("");
@@ -549,8 +550,8 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
             <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/55 px-3 py-2.5">
               <div>
                 <p className="text-xs font-semibold text-ink">Dividir pelas visitas</p>
-                <p className="text-[10px] text-ink-muted">
-                  Desligado = 100% ao vendedor
+                <p className="text-[10px] text-ink-muted leading-snug">
+                  Desligado = 100% ao vendedor. Mudanças valem só para novas assinaturas e próximas renovações.
                 </p>
               </div>
               <Switch
@@ -1190,23 +1191,52 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
               </div>
             )}
             <div className="space-y-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-ink">Cliente</label>
-                <select
-                  value={asClienteId}
-                  onChange={(e) => {
-                    setAsClienteId(e.target.value);
-                    setDuplicidadeAviso(null);
-                  }}
-                  className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm"
-                >
-                  <option value="">Selecione um cliente...</option>
-                  {(payload?.clientes ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-                </select>
+                <input
+                  value={asClienteBusca}
+                  onChange={(e) => setAsClienteBusca(e.target.value)}
+                  placeholder="Buscar cliente por nome ou WhatsApp..."
+                  className="h-9 w-full rounded-xl border border-border-subtle bg-input px-3 text-xs focus:border-accent focus:outline-none"
+                />
+                {(() => {
+                  const term = asClienteBusca.trim().toLowerCase();
+                  const termDigits = term.replace(/\D/g, "");
+                  const opcoes = (payload?.clientes ?? []).filter((c) => {
+                    if (!term) return true;
+                    const matchNome = c.nome.toLowerCase().includes(term);
+                    const matchTel =
+                      termDigits.length >= 2 &&
+                      (c.telefone_whatsapp ?? "").replace(/\D/g, "").includes(termDigits);
+                    return matchNome || matchTel || c.id === asClienteId;
+                  });
+                  return (
+                    <>
+                      <select
+                        value={asClienteId}
+                        onChange={(e) => {
+                          setAsClienteId(e.target.value);
+                          setDuplicidadeAviso(null);
+                        }}
+                        className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm"
+                      >
+                        <option value="">
+                          {opcoes.length === 0
+                            ? "Nenhum cliente encontrado..."
+                            : `Selecione um cliente (${opcoes.length})...`}
+                        </option>
+                        {opcoes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome}
+                            {c.telefone_whatsapp && !c.sem_contato
+                              ? ` · ${c.telefone_whatsapp}`
+                              : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  );
+                })()}
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-ink">Plano</label>

@@ -44,6 +44,12 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
         return;
       }
 
+      // Registra o login no histórico de Auditoria sem atrasar a navegação
+      void fetch("/api/auth/login-audit", {
+        method: "POST",
+        keepalive: true,
+      }).catch(() => {});
+
       const safeNext =
         nextPath && nextPath.startsWith("/app") ? nextPath : "/app";
       router.push(safeNext);
