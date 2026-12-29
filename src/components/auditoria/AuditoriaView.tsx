@@ -42,12 +42,15 @@ const ENTIDADE_LABELS: Record<string, string> = {
   agendamento_extras: "Itens da comanda",
   clientes: "Clientes",
   servicos: "Catálogo / Preços",
+  servicos_estoque: "Estoque",
   fechamentos_caixa: "Caixa diário",
   planos_clube: "Planos do Clube",
   assinaturas_clube: "Assinaturas do Clube",
   barbeiros: "Equipe",
   configuracoes_barbearia: "Configurações",
+  admin_pins: "PIN de segurança",
   pin_admin: "PIN de segurança",
+  custos_fixos: "Custos fixos",
 };
 
 const ACAO_LABELS: Record<string, string> = {
@@ -58,10 +61,15 @@ const ACAO_LABELS: Record<string, string> = {
   faltou: "Falta registrada",
   falta: "Falta registrada",
   reaberto: "Comanda reaberta",
+  comanda_reaberta_com_pin: "Comanda reaberta (PIN)",
+  pagamento_corrigido_com_pin: "Pagamento corrigido (PIN)",
   remarcado: "Horário remarcado",
   nota_atualizada: "Nota atualizada",
   financeiro_ajustado: "Financeiro ajustado",
   config_atualizada: "Configuração atualizada",
+  privacidade_alterada: "Privacidade alterada",
+  minimo_garantido_configurado: "Mínimo garantido configurado",
+  barbeiro_desligado: "Barbeiro desligado",
   item_adicionado: "Item lançado na comanda",
   item_removido: "Item removido da comanda",
   comissao_override: "Comissão ajustada manualmente",
@@ -73,13 +81,30 @@ const ACAO_LABELS: Record<string, string> = {
   servico_editado: "Item/preço editado",
   plano_criado: "Plano do Clube criado",
   plano_editado: "Plano do Clube editado",
+  clube_config_alterada: "Configuração do Clube alterada",
+  clube_assinatura_criada: "Assinatura do Clube criada",
+  clube_renovado: "Assinatura do Clube renovada",
+  clube_assinatura_cancelada: "Assinatura do Clube cancelada",
+  estoque_modulo_alterado: "Controle de estoque alterado",
+  entrada: "Entrada de estoque",
+  ajuste_contagem: "Contagem de estoque",
+  venda: "Baixa por venda",
+  estorno: "Estorno de estoque",
   caixa_conferido: "Caixa conferido",
   caixa_reconferido: "Caixa reconferido",
   pin_invalido: "Tentativa de PIN incorreto",
+  pin_incorreto: "Tentativa de PIN incorreto",
   pin_bloqueado: "PIN bloqueado por tentativas",
   pin_definido: "PIN cadastrado/trocado",
+  pin_atualizado: "PIN cadastrado/trocado",
   compartilhamento_alterado: "Privacidade alterada",
 };
+
+function formatHumanLabel(map: Record<string, string>, raw: string): string {
+  if (map[raw]) return map[raw];
+  const cleaned = raw.replace(/_/g, " ").trim();
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : raw;
+}
 
 const MOTIVO_LABELS: Record<string, string> = {
   visita_clube: "Visita do Clube",
@@ -99,9 +124,12 @@ function formatMotivo(motivo: string | null): string | null {
 function getAcaoTone(acao: string): string {
   if (
     acao.includes("pin_invalido") ||
+    acao.includes("pin_incorreto") ||
     acao.includes("pin_bloqueado") ||
     acao.includes("removido") ||
     acao.includes("cancelado") ||
+    acao.includes("cancelada") ||
+    acao.includes("desligado") ||
     acao.includes("arquivado") ||
     acao.includes("falta")
   ) {
@@ -147,6 +175,9 @@ function getEntityLink(row: AuditRow): { href: string; label: string } | null {
   }
   if (row.entidade === "servicos") {
     return { href: "/app/config/servicos", label: "Ver serviços" };
+  }
+  if (row.entidade === "servicos_estoque") {
+    return { href: "/app/estoque", label: "Ver estoque" };
   }
   return null;
 }
@@ -392,10 +423,10 @@ export function AuditoriaView({ timeZone }: { timeZone: string }) {
                             row.acao
                           )}`}
                         >
-                          {ACAO_LABELS[row.acao] ?? row.acao}
+                          {formatHumanLabel(ACAO_LABELS, row.acao)}
                         </span>
                         <span className="text-[11px] font-semibold text-ink-muted">
-                          {ENTIDADE_LABELS[row.entidade] ?? row.entidade}
+                          {formatHumanLabel(ENTIDADE_LABELS, row.entidade)}
                         </span>
                       </div>
                       <p className="text-sm text-ink">
