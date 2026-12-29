@@ -241,17 +241,16 @@ export function PublicBookingFlow({
   return (
     <div className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
-      {/* Cabeçalho da barbearia — mesma proporção exata 5:2 (1600×640) do recorte */}
+      {/* Cabeçalho da barbearia — banner largura total com proporção panorâmica */}
       {barbearia.capa_url && (
-        <div className="mx-auto w-full max-w-2xl overflow-hidden bg-surface-muted sm:px-4 sm:pt-4">
-          <div className="relative aspect-[5/2] w-full overflow-hidden bg-surface-muted sm:rounded-2xl sm:border sm:border-border-subtle/70">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={barbearia.capa_url}
-              alt={`Capa da ${barbearia.nome}`}
-              className="h-full w-full object-cover"
-            />
-          </div>
+        <div className="relative h-36 w-full overflow-hidden bg-surface-muted sm:h-52 lg:h-64">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={barbearia.capa_url}
+            alt={`Capa da ${barbearia.nome}`}
+            className="h-full w-full object-cover object-center"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas/80 via-canvas/15 to-transparent" />
         </div>
       )}
       <header className="sticky top-0 z-20 border-b border-border-subtle/80 bg-surface md:bg-surface/85 md:backdrop-blur-md">

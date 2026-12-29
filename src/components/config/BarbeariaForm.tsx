@@ -208,8 +208,8 @@ export function BarbeariaForm({
       const optimized =
         croppedFile.size > 1.8 * 1024 * 1024
           ? await compressImageFile(croppedFile, {
-              maxWidth: 1600,
-              maxHeight: 640,
+              maxWidth: 1920,
+              maxHeight: 480,
               quality: 0.72,
               mode: "cover",
             })
@@ -563,13 +563,14 @@ export function BarbeariaForm({
           </div>
         </div>
         {capaUrl ? (
-          <div className="aspect-[5/2] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-muted">
+          <div className="relative aspect-[4/1] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={capaUrl}
               alt={`Capa da ${nome || barbearia.nome}`}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover object-center"
             />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
           </div>
         ) : (
           <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-border-subtle bg-canvas/55 text-xs text-ink-muted">
@@ -582,7 +583,7 @@ export function BarbeariaForm({
           </div>
         )}
         <p className="text-[11px] text-ink-muted">
-          JPG, PNG ou WebP · até <strong className="text-ink">5 MB</strong> · recorte horizontal com compressão automática para WebP (1600×640 px).
+          JPG, PNG ou WebP · até <strong className="text-ink">5 MB</strong> · recorte panorâmico (1920×480 px) igual ao banner de largura total do link público.
         </p>
       </div>
 
@@ -590,11 +591,11 @@ export function BarbeariaForm({
         open={Boolean(capaCropFile)}
         file={capaCropFile}
         title="Enquadrar foto de capa"
-        description="Arraste e ajuste o zoom para escolher exatamente a faixa que aparecerá no topo do seu link."
-        aspect={1600 / 640}
+        description="Arraste e ajuste o zoom — a faixa horizontal abaixo reflete o banner de largura total do topo do link público."
+        aspect={4}
         shape="rect"
-        outputWidth={1600}
-        outputHeight={640}
+        outputWidth={1920}
+        outputHeight={480}
         quality={0.84}
         confirmLabel="Salvar capa"
         onCancel={() => setCapaCropFile(null)}
