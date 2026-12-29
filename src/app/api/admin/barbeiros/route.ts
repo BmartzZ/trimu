@@ -113,6 +113,11 @@ export async function POST(request: Request) {
         cor_agenda: data.cor_agenda,
         comissao_servico_pct: data.comissao_servico_pct,
         comissao_extra_pct: data.comissao_extra_pct,
+        minimo_garantido_ativo: Boolean(data.minimo_garantido_ativo),
+        minimo_garantido_valor: Number(
+          Number(data.minimo_garantido_valor ?? 0).toFixed(2)
+        ),
+        minimo_garantido_percentual: data.minimo_garantido_percentual ?? null,
         aceita_agendamento_online: data.aceita_agendamento_online,
         ordem: (count ?? 0) + 1,
         ativo: true,

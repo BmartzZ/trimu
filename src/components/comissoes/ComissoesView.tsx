@@ -80,6 +80,18 @@ interface ResumoBarbeiro {
   faturamento_total_centavos: number;
   comissao_servicos_centavos: number;
   comissao_extras_centavos: number;
+  clube_comissao_centavos?: number;
+  clube_previa_aberto_centavos?: number;
+  comissao_subtotal_centavos?: number;
+  minimo_garantido?: {
+    modulo_ativo: boolean;
+    barbeiro_ativo: boolean;
+    mes_cheio: boolean;
+    base: "so_servicos" | "servicos_produtos_clube";
+    minimo_valor_centavos: number;
+    aplicado: boolean;
+    complemento_centavos: number;
+  };
   comissao_total_centavos: number;
   gorjetas_centavos?: number;
   comissao_paga_centavos: number;
@@ -651,6 +663,40 @@ export function ComissoesView({
                             Gorjetas (separadas): +{formatBRL(r.gorjetas_centavos ?? 0)}
                           </p>
                         )}
+                        {(r.clube_comissao_centavos ?? 0) > 0 && (
+                          <p className="text-[10px] tabular-nums text-accent-ink">
+                            Clube fechado: +{formatBRL(r.clube_comissao_centavos ?? 0)}
+                          </p>
+                        )}
+                        {(r.clube_previa_aberto_centavos ?? 0) > 0 && (
+                          <p className="text-[10px] tabular-nums text-warning-ink">
+                            Prévia Clube em aberto:{" "}
+                            {formatBRL(r.clube_previa_aberto_centavos ?? 0)}
+                          </p>
+                        )}
+                        {r.minimo_garantido?.modulo_ativo &&
+                          r.minimo_garantido.barbeiro_ativo &&
+                          (r.minimo_garantido.mes_cheio ? (
+                            r.minimo_garantido.aplicado ? (
+                              <p className="text-[10px] tabular-nums font-semibold text-warning-ink">
+                                Mínimo garantido aplicado (+
+                                {formatBRL(r.minimo_garantido.complemento_centavos)}{" "}
+                                comp.)
+                              </p>
+                            ) : (
+                              <p className="text-[10px] tabular-nums text-ink-muted">
+                                Mínimo{" "}
+                                {formatBRL(r.minimo_garantido.minimo_valor_centavos)}{" "}
+                                atingido
+                              </p>
+                            )
+                          ) : (
+                            <p className="text-[10px] tabular-nums text-ink-muted">
+                              Mínimo mensal (
+                              {formatBRL(r.minimo_garantido.minimo_valor_centavos)})
+                              apurado no mês
+                            </p>
+                          ))}
                       </div>
 
                       {isDono && (

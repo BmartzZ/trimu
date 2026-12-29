@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Clock,
+  Crown,
   Package,
   Receipt,
   Scissors,
@@ -17,6 +18,7 @@ const TABS = [
   { href: "/app/config/horarios", label: "Horários", icon: Clock },
   { href: "/app/config/servicos", label: "Serviços", icon: Scissors },
   { href: "/app/estoque", label: "Estoque", icon: Package },
+  { href: "/app/clube", label: "Clube", icon: Crown },
   { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users },
   { href: "/app/config/custos", label: "Custos fixos", icon: Receipt },
   { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck },

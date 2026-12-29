@@ -227,6 +227,12 @@ export const criarBarbeiroSchema = z.object({
   comissao_extra_pct: z
     .union([z.literal(""), z.null(), z.coerce.number().min(0).max(100)])
     .transform((v) => (v === "" || v === undefined ? null : v)),
+  minimo_garantido_ativo: z.boolean().optional().default(false),
+  minimo_garantido_valor: z.coerce.number().min(0).optional().default(0),
+  minimo_garantido_percentual: z
+    .union([z.literal(""), z.null(), z.coerce.number().min(0).max(100)])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
   aceita_agendamento_online: z.boolean().default(true),
 });
 
@@ -239,6 +245,12 @@ export const atualizarBarbeiroSchema = z.object({
   comissao_servico_pct: z.coerce.number().min(0).max(100),
   comissao_extra_pct: z
     .union([z.literal(""), z.null(), z.coerce.number().min(0).max(100)])
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  minimo_garantido_ativo: z.boolean().optional(),
+  minimo_garantido_valor: z.coerce.number().min(0).optional(),
+  minimo_garantido_percentual: z
+    .union([z.literal(""), z.null(), z.coerce.number().min(0).max(100)])
+    .optional()
     .transform((v) => (v === "" || v === undefined ? null : v)),
   aceita_agendamento_online: z.boolean(),
   ativo: z.boolean(),

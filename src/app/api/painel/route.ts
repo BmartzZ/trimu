@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { calcularPerdas } from "@/lib/losses";
 import { calcularBreakdownLucroB9 } from "@/lib/profit-b9";
 import {
+  calcularMinimoGarantidoMensal,
+  calcularRateioClubeExato,
+  type BaseMinimoGarantido,
+} from "@/lib/club-and-minimum";
+import {
   calcularCustosFixosPeriodo,
   FORMAS_PAGAMENTO,
   ORIGENS_CLIENTE,
@@ -149,7 +154,7 @@ export async function GET(request: Request) {
   let agsPeriodoQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, gorjeta, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome), pagamentos:pagamentos_comanda(forma, valor)"
+      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, gorjeta, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome), pagamentos:pagamentos_comanda(forma, valor)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .gte("inicio", startIso)
@@ -195,6 +200,8 @@ export async function GET(request: Request) {
     { data: excecoesData },
     custosFixosResult,
     configTaxasResult,
+    assinsClubeResult,
+    visitasClubeResult,
   ] = await Promise.all([
     barbQuery,
     agsPeriodoQuery,
@@ -234,10 +241,28 @@ export async function GET(request: Request) {
       ? supabase
           .from("configuracoes_barbearia")
           .select(
-            "imposto_percentual, taxa_cartao_percentual, descontar_taxas_antes_comissao"
+            "imposto_percentual, taxa_cartao_percentual, descontar_taxas_antes_comissao, clube_ativo, minimo_garantido_ativo, minimo_garantido_base"
           )
           .eq("barbearia_id", ctx.barbearia.id)
           .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    isDono
+      ? supabase
+          .from("assinaturas_clube")
+          .select(
+            "id, status, data_pagamento, data_vencimento, barbeiro_vendedor_id, valor_pago, forma_pagamento, comissao_total_centavos, divisao_por_visitas_snapshot"
+          )
+          .eq("barbearia_id", ctx.barbearia.id)
+          .neq("status", "cancelada")
+          .or(
+            `and(data_pagamento.gte.${inicio},data_pagamento.lte.${fim}),and(data_vencimento.gte.${inicio},data_vencimento.lte.${fim})`
+          )
+      : Promise.resolve({ data: null, error: null }),
+    isDono
+      ? supabase
+          .from("visitas_clube")
+          .select("assinatura_id, barbeiro_atendente_id")
+          .eq("barbearia_id", ctx.barbearia.id)
       : Promise.resolve({ data: null, error: null }),
   ]);
 
@@ -807,7 +832,119 @@ export async function GET(request: Request) {
     imposto_percentual?: number | string | null;
     taxa_cartao_percentual?: number | string | null;
     descontar_taxas_antes_comissao?: boolean | null;
+    clube_ativo?: boolean | null;
+    minimo_garantido_ativo?: boolean | null;
+    minimo_garantido_base?: string | null;
   } | null;
+
+  const clubeAtivoPainel = Boolean(cfgTaxas?.clube_ativo ?? false);
+  const minimoAtivoPainel = Boolean(cfgTaxas?.minimo_garantido_ativo ?? false);
+  const minimoBasePainel: BaseMinimoGarantido =
+    cfgTaxas?.minimo_garantido_base === "so_servicos"
+      ? "so_servicos"
+      : "servicos_produtos_clube";
+
+  // Receita do Clube entra UMA ÚNICA VEZ (pela data_pagamento) e nunca duplica visitas R$ 0,00
+  let faturamentoClubeCentavos = 0;
+  let baseCartaoClubeCentavos = 0;
+  const clubeComissaoPorBarb = new Map<string, number>();
+
+  if (isDono && clubeAtivoPainel && !assinsClubeResult.error) {
+    const visitasPorAssin = new Map<string, Map<string, number>>();
+    for (const v of visitasClubeResult.data ?? []) {
+      const m = visitasPorAssin.get(v.assinatura_id) ?? new Map<string, number>();
+      m.set(v.barbeiro_atendente_id, (m.get(v.barbeiro_atendente_id) ?? 0) + 1);
+      visitasPorAssin.set(v.assinatura_id, m);
+    }
+
+    for (const a of assinsClubeResult.data ?? []) {
+      if (a.data_pagamento >= inicio && a.data_pagamento <= fim) {
+        const valCent = Math.round(Number(a.valor_pago ?? 0) * 100);
+        faturamentoClubeCentavos += valCent;
+        if (a.forma_pagamento === "credito" || a.forma_pagamento === "debito") {
+          baseCartaoClubeCentavos += valCent;
+        }
+      }
+      const totalCom = Number(a.comissao_total_centavos ?? 0);
+      if (totalCom <= 0) continue;
+      if (!a.divisao_por_visitas_snapshot) {
+        if (
+          a.barbeiro_vendedor_id &&
+          a.data_pagamento >= inicio &&
+          a.data_pagamento <= fim
+        ) {
+          clubeComissaoPorBarb.set(
+            a.barbeiro_vendedor_id,
+            (clubeComissaoPorBarb.get(a.barbeiro_vendedor_id) ?? 0) + totalCom
+          );
+        }
+      } else {
+        const encerrado =
+          a.status === "renovada" ||
+          a.status === "vencida" ||
+          a.data_vencimento < today;
+        if (encerrado && a.data_vencimento >= inicio && a.data_vencimento <= fim) {
+          const cm = visitasPorAssin.get(a.id) ?? new Map<string, number>();
+          const shares = calcularRateioClubeExato({
+            comissaoTotalCentavos: totalCom,
+            visitasPorBarbeiro: Array.from(cm.entries()).map(
+              ([barbeiroId, visitas]) => ({ barbeiroId, visitas })
+            ),
+            barbeiroVendedorId: a.barbeiro_vendedor_id ?? null,
+          });
+          for (const s of shares) {
+            clubeComissaoPorBarb.set(
+              s.barbeiroId,
+              (clubeComissaoPorBarb.get(s.barbeiroId) ?? 0) + s.comissaoCentavos
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Mínimo garantido mensal (desconta UMA ÚNICA VEZ no lucro — nunca soma mínimo + comissão!)
+  const [py1, pm1, pd1] = inicio.split("-").map(Number);
+  const [py2, pm2, pd2] = fim.split("-").map(Number);
+  const lastDayMesPainel = new Date(Date.UTC(py1, pm1, 0)).getUTCDate();
+  const isMesCheioPainel =
+    py1 === py2 && pm1 === pm2 && pd1 === 1 && pd2 === lastDayMesPainel;
+
+  let minimoComplementoTotalCentavos = 0;
+  let comissaoClubeTotalCentavos = 0;
+  for (const [, val] of clubeComissaoPorBarb) comissaoClubeTotalCentavos += val;
+
+  if (isDono && minimoAtivoPainel && isMesCheioPainel) {
+    for (const b of barbeiros) {
+      if (!b.minimo_garantido_ativo) continue;
+      const bConc = concluidosPeriodo.filter((a) => a.barbeiro_id === b.id);
+      const bServCom = bConc.reduce(
+        (s, a) => s + (a.comissao_servico_centavos ?? 0),
+        0
+      );
+      const bProdCom = bConc.reduce(
+        (s, a) => s + (a.comissao_extras_centavos ?? 0),
+        0
+      );
+      const bClubeCom = clubeComissaoPorBarb.get(b.id) ?? 0;
+      const resMin = calcularMinimoGarantidoMensal({
+        moduloAtivo: true,
+        barbeiroMinimoAtivo: true,
+        minimoValorCentavos: Math.round(
+          Number(b.minimo_garantido_valor ?? 0) * 100
+        ),
+        base: minimoBasePainel,
+        comissaoServicosCentavos: bServCom,
+        comissaoProdutosCentavos: bProdCom,
+        comissaoClubeCentavos: bClubeCom,
+      });
+      minimoComplementoTotalCentavos += resMin.complementoCentavos;
+    }
+  }
+
+  const faturamentoComClube = faturamentoTotal + faturamentoClubeCentavos;
+  const comissaoComClubeEMinimo =
+    comissaoTotal + comissaoClubeTotalCentavos + minimoComplementoTotalCentavos;
 
   const impostoPct = Number(cfgTaxas?.imposto_percentual ?? 0);
   const taxaCartaoPct = Number(cfgTaxas?.taxa_cartao_percentual ?? 0);
@@ -816,16 +953,16 @@ export async function GET(request: Request) {
   );
 
   const b9 = calcularBreakdownLucroB9({
-    faturamentoBrutoCentavos: faturamentoTotal,
-    baseCartaoCentavos,
-    comissaoOriginalCentavos: comissaoTotal,
+    faturamentoBrutoCentavos: faturamentoComClube,
+    baseCartaoCentavos: baseCartaoCentavos + baseCartaoClubeCentavos,
+    comissaoOriginalCentavos: comissaoComClubeEMinimo,
     custosFixosPeriodoCentavos: custosCalc.centavos,
     impostoPercentual: impostoPct,
     taxaCartaoPercentual: taxaCartaoPct,
     descontarTaxasAntesComissao,
   });
 
-  const margemBrutaCentavos = faturamentoTotal - b9.comissaoEfetivaCentavos;
+  const margemBrutaCentavos = faturamentoComClube - b9.comissaoEfetivaCentavos;
   const lucroLiquidoCentavos = isDono ? b9.lucroLiquidoCentavos : null;
   const margemLiquidaPct = isDono ? b9.margemLiquidaPct : 0;
 
@@ -904,13 +1041,15 @@ export async function GET(request: Request) {
     granularity,
     diasClienteSumido: limitDays,
     kpis: {
-      faturamento_total_centavos: faturamentoTotal,
+      faturamento_total_centavos: faturamentoComClube,
       faturamento_servicos_centavos: faturamentoServicos,
       faturamento_extras_centavos: faturamentoExtras,
+      clube_receita_centavos: faturamentoClubeCentavos,
+      minimo_complemento_centavos: minimoComplementoTotalCentavos,
       descontos_centavos: faturamentoDescontosCentavos,
       gorjetas_total_centavos: gorjetasTotalCentavos,
       faturamento_anterior_centavos: faturamentoAnterior,
-      comissao_total_centavos: comissaoTotal,
+      comissao_total_centavos: comissaoComClubeEMinimo,
       margem_loja_centavos: Math.max(0, margemBrutaCentavos),
       lucro_liquido_centavos: lucroLiquidoCentavos,
       margem_liquida_pct: isDono ? margemLiquidaPct : null,

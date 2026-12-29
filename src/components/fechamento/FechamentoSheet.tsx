@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Coffee,
+  Crown,
   FileText,
   History,
   Loader2,
@@ -83,6 +84,19 @@ interface DetailPayload {
   extrasCatalogo: Servico[];
   barbeirosAtivos?: BarbeiroResumo[];
   pagamentos?: { id: string; forma: FormaPagamentoComanda; valor: number }[];
+  clubeInfo?: {
+    ativa: {
+      id: string;
+      plano_nome: string;
+      data_vencimento: string;
+      servico_incluido: boolean;
+    } | null;
+    vencida: {
+      id: string;
+      plano_nome: string;
+      data_vencimento: string;
+    } | null;
+  } | null;
   isDono?: boolean;
   comissaoPreview: {
     pctServico: number;
@@ -257,9 +271,24 @@ export function FechamentoSheet({
               : (agData.forma_pagamento ?? "pix")
           );
           setOrigemCliente(origemSalva);
-          setValorPagoEditado(null);
-          setDescontoEditado(null);
-          setMotivoAjuste((agData.motivo_ajuste as MotivoAjusteComanda | null) ?? null);
+          const extrasSoma = (json.extras ?? []).reduce(
+            (s, ex) => s + (ex.valor_centavos ?? 0),
+            0
+          );
+          if (
+            agData.status === "agendado" &&
+            json.clubeInfo?.ativa?.servico_incluido
+          ) {
+            setValorPagoEditado(centavosToInput(extrasSoma));
+            setDescontoEditado(null);
+            setMotivoAjuste("visita_clube");
+          } else {
+            setValorPagoEditado(null);
+            setDescontoEditado(null);
+            setMotivoAjuste(
+              (agData.motivo_ajuste as MotivoAjusteComanda | null) ?? null
+            );
+          }
           setObsComanda(agData.obs_comanda ?? "");
           setDraftRestored(false);
         }
@@ -722,21 +751,63 @@ export function FechamentoSheet({
     obsComanda,
   });
 
-  const calculoItens = calcularComissaoExtrasComandaHalfUp({
-    precoServicoCentavos: ag?.preco_servico_centavos ?? 0,
-    valorPagoCentavos: valorPagoDisplayCentavos,
-    pctServico,
-    pctExtra,
-    motivoAjuste: motivoAjuste ?? null,
-    extras: extras.map((ex) => ({
-      tipo_item: ex.tipo_item ?? "produto",
-      valor_centavos: ex.valor_centavos,
-      preco_custo_centavos_snapshot: ex.preco_custo_centavos_snapshot ?? 0,
-      quantidade: ex.quantidade ?? 1,
-      comissao_centavos: ex.comissao_centavos,
-      comissao_override: Boolean(ex.comissao_override),
-    })),
-  });
+  const calculoItens =
+    motivoAjuste === "visita_clube" && valorPagoDisplayCentavos < totalAtendimento
+      ? (() => {
+          const pagoExtras = Math.min(valorPagoDisplayCentavos, extrasTotal);
+          const pagoServ = Math.max(0, valorPagoDisplayCentavos - pagoExtras);
+          const comServ =
+            pagoServ > 0
+              ? calcularComandaHalfUp({
+                  precoServicoCentavos: pagoServ,
+                  extrasValorCentavos: 0,
+                  extrasComissaoCentavos: 0,
+                  valorPagoCentavos: pagoServ,
+                  pctServico,
+                  pctExtra,
+                }).comissaoServicoCentavos
+              : 0;
+          const comExt =
+            pagoExtras === 0
+              ? 0
+              : pagoExtras === extrasTotal
+                ? extrasComissaoTotal
+                : calcularComissaoExtrasComandaHalfUp({
+                    precoServicoCentavos: 0,
+                    valorPagoCentavos: pagoExtras,
+                    pctServico,
+                    pctExtra,
+                    extras: extras.map((ex) => ({
+                      tipo_item: ex.tipo_item ?? "produto",
+                      valor_centavos: ex.valor_centavos,
+                      preco_custo_centavos_snapshot:
+                        ex.preco_custo_centavos_snapshot ?? 0,
+                      quantidade: ex.quantidade ?? 1,
+                      comissao_centavos: ex.comissao_centavos,
+                      comissao_override: Boolean(ex.comissao_override),
+                    })),
+                  }).comissaoExtrasCentavos;
+          return {
+            comissaoServicoCentavos: comServ,
+            comissaoExtrasCentavos: comExt,
+            comissaoTotalCentavos: comServ + comExt,
+          };
+        })()
+      : calcularComissaoExtrasComandaHalfUp({
+          precoServicoCentavos: ag?.preco_servico_centavos ?? 0,
+          valorPagoCentavos: valorPagoDisplayCentavos,
+          pctServico,
+          pctExtra,
+          motivoAjuste: motivoAjuste ?? null,
+          extras: extras.map((ex) => ({
+            tipo_item: ex.tipo_item ?? "produto",
+            valor_centavos: ex.valor_centavos,
+            preco_custo_centavos_snapshot: ex.preco_custo_centavos_snapshot ?? 0,
+            quantidade: ex.quantidade ?? 1,
+            comissao_centavos: ex.comissao_centavos,
+            comissao_override: Boolean(ex.comissao_override),
+          })),
+        });
 
   const calculoPreview = {
     ...calculoPreviewBase,
@@ -873,6 +944,46 @@ export function FechamentoSheet({
             </div>
           ) : ag ? (
             <>
+              {/* Reconhecimento automático de assinante do Clube (5.4 + 5.6) */}
+              {detail?.clubeInfo?.ativa && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-accent/45 bg-accent-soft/60 px-3.5 py-2.5 text-xs text-ink">
+                  <Crown className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                  <div className="min-w-0">
+                    <p className="font-bold">
+                      Assinante do Clube · {detail.clubeInfo.ativa.plano_nome}{" "}
+                      <span className="font-normal text-ink-muted">
+                        (até{" "}
+                        {detail.clubeInfo.ativa.data_vencimento
+                          .split("-")
+                          .reverse()
+                          .join("/")}
+                        )
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      {detail.clubeInfo.ativa.servico_incluido
+                        ? "Serviço incluído no plano pré-selecionado em R$ 0,00 (Visita do Clube). Produtos, bebidas e serviços fora do plano são cobrados normalmente."
+                        : "Este serviço está fora do plano — cobrar valor normal."}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {detail?.clubeInfo?.vencida && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg/65 px-3.5 py-2.5 text-xs text-warning-ink">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    Clube vencido em{" "}
+                    <strong>
+                      {detail.clubeInfo.vencida.data_vencimento
+                        .split("-")
+                        .reverse()
+                        .join("/")}
+                    </strong>{" "}
+                    ({detail.clubeInfo.vencida.plano_nome}) — cobrando valor normal até renovação.
+                  </p>
+                </div>
+              )}
+
               {/* Atalho WhatsApp + info rápida */}
               {ag.cliente?.telefone_whatsapp && (
                 <a

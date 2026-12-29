@@ -74,6 +74,8 @@ interface PainelPayload {
     faturamento_total_centavos: number;
     faturamento_servicos_centavos: number;
     faturamento_extras_centavos: number;
+    clube_receita_centavos?: number;
+    minimo_complemento_centavos?: number;
     gorjetas_total_centavos?: number;
     faturamento_anterior_centavos: number;
     comissao_total_centavos: number;
@@ -1181,6 +1183,28 @@ export function PainelView({
                   </div>
                 )}
 
+              {(payload.kpis.clube_receita_centavos ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/35 bg-accent-soft/45 px-4 py-2 text-xs text-ink">
+                  <span>
+                    Inclui mensalidades do <strong>Clube de assinatura</strong>{" "}
+                    (visitas de R$ 0,00 não duplicam receita).
+                  </span>
+                  <strong className="tabular-nums text-accent-ink">
+                    {formatBRL(payload.kpis.clube_receita_centavos ?? 0)}
+                  </strong>
+                </div>
+              )}
+              {(payload.kpis.minimo_complemento_centavos ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-bg/45 px-4 py-2 text-xs text-warning-ink">
+                  <span>
+                    Complemento de <strong>mínimo garantido</strong> já descontado
+                    no lucro (uma única vez).
+                  </span>
+                  <strong className="tabular-nums">
+                    {formatBRL(payload.kpis.minimo_complemento_centavos ?? 0)}
+                  </strong>
+                </div>
+              )}
               {(payload.kpis.gorjetas_total_centavos ?? 0) > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg/45 px-4 py-2.5 text-xs text-info-ink">
                   <span>

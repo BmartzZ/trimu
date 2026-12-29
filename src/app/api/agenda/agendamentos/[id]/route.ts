@@ -57,6 +57,7 @@ export async function GET(
     { data: barb },
     { data: barbeirosAtivos },
     { data: pagamentosData },
+    { data: cfgClube },
   ] = await Promise.all([
     supabase
       .from("agendamento_extras")
@@ -97,6 +98,11 @@ export async function GET(
       .eq("barbearia_id", ctx.barbearia.id)
       .eq("comanda_id", id)
       .order("created_at", { ascending: true }),
+    supabase
+      .from("configuracoes_barbearia")
+      .select("clube_ativo")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .maybeSingle(),
   ]);
 
   const pctServico = Number(
@@ -134,6 +140,79 @@ export async function GET(
   });
   const agDay = localDateFmt.format(new Date(agendamento.inicio));
 
+  // Reconhecimento automático de assinante do Clube (5.4 + 5.6)
+  let clubeInfo: {
+    ativa: {
+      id: string;
+      plano_nome: string;
+      data_vencimento: string;
+      servico_incluido: boolean;
+    } | null;
+    vencida: {
+      id: string;
+      plano_nome: string;
+      data_vencimento: string;
+    } | null;
+  } | null = null;
+
+  if (cfgClube?.clube_ativo && agendamento.cliente_id) {
+    const { data: assins } = await supabase
+      .from("assinaturas_clube")
+      .select(
+        "id, status, data_pagamento, data_vencimento, plano:planos_clube(nome, servicos_incluidos)"
+      )
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("cliente_id", agendamento.cliente_id)
+      .in("status", ["ativa", "vencida"])
+      .order("data_vencimento", { ascending: false })
+      .limit(3);
+
+    const ativaRow = (assins ?? []).find(
+      (a) =>
+        a.status === "ativa" &&
+        a.data_pagamento <= agDay &&
+        a.data_vencimento >= agDay
+    );
+    if (ativaRow) {
+      const pl = (Array.isArray(ativaRow.plano)
+        ? ativaRow.plano[0]
+        : ativaRow.plano) as {
+        nome?: string;
+        servicos_incluidos?: unknown;
+      } | null;
+      const incl = Array.isArray(pl?.servicos_incluidos)
+        ? (pl.servicos_incluidos as string[])
+        : [];
+      clubeInfo = {
+        ativa: {
+          id: ativaRow.id,
+          plano_nome: pl?.nome ?? "Clube",
+          data_vencimento: ativaRow.data_vencimento,
+          servico_incluido:
+            incl.length === 0 ||
+            (Boolean(agendamento.servico_id) &&
+              incl.includes(agendamento.servico_id!)),
+        },
+        vencida: null,
+      };
+    } else if ((assins ?? []).length > 0) {
+      const ult = assins![0];
+      const pl = (Array.isArray(ult.plano) ? ult.plano[0] : ult.plano) as {
+        nome?: string;
+      } | null;
+      if (ult.data_vencimento < agDay) {
+        clubeInfo = {
+          ativa: null,
+          vencida: {
+            id: ult.id,
+            plano_nome: pl?.nome ?? "Clube",
+            data_vencimento: ult.data_vencimento,
+          },
+        };
+      }
+    }
+  }
+
   const enrichedExtras: AgendamentoExtra[] = extrasRaw.map((ex) => {
     const author = authorMap.get(ex.registrado_por_perfil_id);
     const regDay = localDateFmt.format(new Date(ex.registrado_em));
@@ -160,6 +239,7 @@ export async function GET(
       forma: p.forma as string,
       valor: Number(p.valor),
     })),
+    clubeInfo,
     isDono: ctx.perfil.papel === "dono",
     comissaoPreview: {
       pctServico,

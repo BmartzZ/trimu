@@ -10,6 +10,7 @@ import {
   Clock,
   Contact,
   Copy,
+  Crown,
   ExternalLink,
   Landmark,
   LayoutDashboard,
@@ -366,6 +367,12 @@ export function AppShell({
               exact: true,
             },
             {
+              href: "/app/clube",
+              label: "Clube",
+              icon: Crown,
+              exact: true,
+            },
+            {
               href: "/app/config/barbeiros",
               label: "Barbeiros",
               icon: Users,
@@ -447,6 +454,7 @@ export function AppShell({
         { href: "/app/config/horarios", label: "Horários", icon: Clock, exact: true },
         { href: "/app/config/servicos", label: "Serviços", icon: Scissors, exact: true },
         { href: "/app/estoque", label: "Estoque", icon: Package, exact: true },
+        { href: "/app/clube", label: "Clube", icon: Crown, exact: true },
         { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
         { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck, exact: true },
       ]
@@ -777,6 +785,7 @@ export function AppShell({
                 pathname.startsWith("/app/clientes") ||
                 pathname.startsWith("/app/caixa") ||
                 pathname.startsWith("/app/estoque") ||
+                pathname.startsWith("/app/clube") ||
                 pathname.startsWith("/app/config")
                   ? "bg-accent-soft text-accent-ink font-semibold"
                   : "text-ink-muted"
@@ -787,6 +796,7 @@ export function AppShell({
                   pathname.startsWith("/app/clientes") ||
                   pathname.startsWith("/app/caixa") ||
                   pathname.startsWith("/app/estoque") ||
+                  pathname.startsWith("/app/clube") ||
                   pathname.startsWith("/app/config")
                     ? "text-accent"
                     : ""

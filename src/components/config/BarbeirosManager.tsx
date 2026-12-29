@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Mail, Pencil, Plus, Power, Users, X } from "lucide-react";
+import { AlertTriangle, Loader2, Mail, Pencil, Plus, Power, Shield, Users, X } from "lucide-react";
 import { getInitials } from "@/lib/dates";
-import { formatPct } from "@/lib/money";
+import { centavosToInput, formatBRL, formatPct, parseBRLToCentavos } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { Switch } from "@/components/ui/Switch";
 import { DesligarBarbeiroModal } from "@/components/config/DesligarBarbeiroModal";
@@ -43,13 +43,73 @@ export function BarbeirosManager({
   const [cor, setCor] = useState(CORES_SUGERIDAS[0]);
   const [comissaoServico, setComissaoServico] = useState("50");
   const [comissaoExtra, setComissaoExtra] = useState("");
+  const [minimoBarbAtivo, setMinimoBarbAtivo] = useState(false);
+  const [minimoBarbValor, setMinimoBarbValor] = useState("0,00");
+  const [minimoBarbPct, setMinimoBarbPct] = useState("");
   const [aceitaOnline, setAceitaOnline] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [desligandoBarb, setDesligandoBarb] = useState<BarbeiroComEmail | null>(null);
 
+  // Configuração global da barbearia p/ Mínimo garantido (B4)
+  const [minimoModuloAtivo, setMinimoModuloAtivo] = useState(false);
+  const [minimoBase, setMinimoBase] = useState<"so_servicos" | "servicos_produtos_clube">(
+    "servicos_produtos_clube"
+  );
+  const [savingMinimoCfg, setSavingMinimoCfg] = useState(false);
+
   useEscapeKey(modalOpen, () => setModalOpen(false));
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/config/minimo", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok || !active) return;
+        const json = await res.json();
+        if (!active) return;
+        setMinimoModuloAtivo(Boolean(json.minimo_garantido_ativo));
+        setMinimoBase(
+          json.minimo_garantido_base === "so_servicos"
+            ? "so_servicos"
+            : "servicos_produtos_clube"
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function updateMinimoConfig(patch: {
+    minimo_garantido_ativo?: boolean;
+    minimo_garantido_base?: "so_servicos" | "servicos_produtos_clube";
+  }) {
+    setSavingMinimoCfg(true);
+    setActionError(null);
+    try {
+      const res = await fetch("/api/config/minimo", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? "Não foi possível atualizar mínimo garantido.");
+        return;
+      }
+      setMinimoModuloAtivo(Boolean(json.minimo_garantido_ativo));
+      setMinimoBase(
+        json.minimo_garantido_base === "so_servicos"
+          ? "so_servicos"
+          : "servicos_produtos_clube"
+      );
+    } catch {
+      setActionError("Erro de conexão ao salvar mínimo garantido.");
+    } finally {
+      setSavingMinimoCfg(false);
+    }
+  }
 
   function openNew() {
     setEditing(null);
@@ -62,6 +122,9 @@ export function BarbeirosManager({
     setCor(CORES_SUGERIDAS[barbeiros.length % CORES_SUGERIDAS.length]);
     setComissaoServico("50");
     setComissaoExtra("");
+    setMinimoBarbAtivo(false);
+    setMinimoBarbValor("0,00");
+    setMinimoBarbPct("");
     setAceitaOnline(true);
     setModalOpen(true);
   }
@@ -77,6 +140,16 @@ export function BarbeirosManager({
     setCor(b.cor_agenda);
     setComissaoServico(String(b.comissao_servico_pct));
     setComissaoExtra(b.comissao_extra_pct === null ? "" : String(b.comissao_extra_pct));
+    setMinimoBarbAtivo(Boolean(b.minimo_garantido_ativo));
+    setMinimoBarbValor(
+      centavosToInput(Math.round(Number(b.minimo_garantido_valor ?? 0) * 100))
+    );
+    setMinimoBarbPct(
+      b.minimo_garantido_percentual === null ||
+        b.minimo_garantido_percentual === undefined
+        ? ""
+        : String(b.minimo_garantido_percentual)
+    );
     setAceitaOnline(b.aceita_agendamento_online);
     setModalOpen(true);
   }
@@ -84,6 +157,13 @@ export function BarbeirosManager({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const minValorCent = parseBRLToCentavos(minimoBarbValor || "0");
+    if (Number.isNaN(minValorCent) || minValorCent < 0) {
+      setError("Informe um valor válido para o mínimo garantido.");
+      return;
+    }
+    const minValorReais = Number((minValorCent / 100).toFixed(2));
+
     setSaving(true);
 
     try {
@@ -100,6 +180,10 @@ export function BarbeirosManager({
             cor_agenda: cor,
             comissao_servico_pct: Number(comissaoServico),
             comissao_extra_pct: comissaoExtra === "" ? null : Number(comissaoExtra),
+            minimo_garantido_ativo: minimoBarbAtivo,
+            minimo_garantido_valor: minValorReais,
+            minimo_garantido_percentual:
+              minimoBarbPct === "" ? null : Number(minimoBarbPct),
             aceita_agendamento_online: aceitaOnline,
           }),
         });
@@ -121,6 +205,10 @@ export function BarbeirosManager({
             cor_agenda: cor,
             comissao_servico_pct: Number(comissaoServico),
             comissao_extra_pct: comissaoExtra === "" ? null : Number(comissaoExtra),
+            minimo_garantido_ativo: minimoBarbAtivo,
+            minimo_garantido_valor: minValorReais,
+            minimo_garantido_percentual:
+              minimoBarbPct === "" ? null : Number(minimoBarbPct),
             aceita_agendamento_online: aceitaOnline,
             ativo: editing.ativo,
             nova_senha: password || undefined,
@@ -233,6 +321,63 @@ export function BarbeirosManager({
         </div>
       )}
 
+      {/* B4 + 5.3: Configuração global do Mínimo Garantido Mensal */}
+      <section className="rounded-2xl border border-border-subtle bg-surface p-5 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+              <Shield className="h-4 w-4 text-accent" />
+              Mínimo garantido mensal (opcional)
+            </h3>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              No fechamento do mês, o barbeiro recebe <strong className="text-ink">o maior valor</strong> entre o mínimo combinado e a comissão — descontado uma única vez do lucro.
+            </p>
+          </div>
+          <Switch
+            checked={minimoModuloAtivo}
+            disabled={savingMinimoCfg}
+            onChange={(checked) =>
+              void updateMinimoConfig({ minimo_garantido_ativo: checked })
+            }
+            label="Ativar mínimo garantido mensal"
+          />
+        </div>
+        {minimoModuloAtivo && (
+          <div className="flex flex-col gap-2 border-t border-border-subtle pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-xs font-medium text-ink-muted">
+              Base de comparação do mínimo:
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  {
+                    value: "servicos_produtos_clube",
+                    label: "Serviços + Produtos + Clube (padrão)",
+                  },
+                  { value: "so_servicos", label: "Somente serviços" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={savingMinimoCfg}
+                  onClick={() =>
+                    void updateMinimoConfig({ minimo_garantido_base: opt.value })
+                  }
+                  className={`h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
+                    minimoBase === opt.value
+                      ? "border-accent bg-accent-soft text-accent-ink"
+                      : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
       {barbeiros.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-subtle bg-surface px-4 py-12 text-center text-sm text-ink-muted space-y-2">
           <p>
@@ -292,6 +437,15 @@ export function BarbeirosManager({
                   </p>
                 </div>
               </div>
+
+              {minimoModuloAtivo && b.minimo_garantido_ativo && (
+                <div className="flex items-center justify-between rounded-xl border border-accent/30 bg-accent-soft/35 px-3 py-2 text-xs">
+                  <span className="font-medium text-ink">Mínimo garantido/mês</span>
+                  <strong className="tabular-nums text-accent-ink">
+                    {formatBRL(Math.round(Number(b.minimo_garantido_valor ?? 0) * 100))}
+                  </strong>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <button
@@ -483,6 +637,52 @@ export function BarbeirosManager({
                   </div>
                 </div>
               </div>
+
+              {minimoModuloAtivo && (
+                <div className="space-y-3 rounded-xl border border-accent/30 bg-accent-soft/25 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium text-ink">
+                      Mínimo garantido mensal para este barbeiro
+                    </span>
+                    <Switch
+                      checked={minimoBarbAtivo}
+                      onChange={setMinimoBarbAtivo}
+                      label="Mínimo garantido mensal"
+                    />
+                  </div>
+                  {minimoBarbAtivo && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-ink-muted">
+                          Valor mínimo mensal (R$)
+                        </label>
+                        <input
+                          inputMode="decimal"
+                          value={minimoBarbValor}
+                          onChange={(e) => setMinimoBarbValor(e.target.value)}
+                          placeholder="4500,00"
+                          className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm font-bold tabular-nums focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-ink-muted">
+                          % referência <span className="font-normal">(opc.)</span>
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          max={100}
+                          value={minimoBarbPct}
+                          onChange={(e) => setMinimoBarbPct(e.target.value)}
+                          placeholder={`Igual (${comissaoServico}%)`}
+                          className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5">
                 <span className="text-sm text-ink">

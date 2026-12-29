@@ -60,6 +60,19 @@ export async function PATCH(
       cor_agenda: data.cor_agenda,
       comissao_servico_pct: data.comissao_servico_pct,
       comissao_extra_pct: data.comissao_extra_pct,
+      ...(data.minimo_garantido_ativo !== undefined
+        ? { minimo_garantido_ativo: data.minimo_garantido_ativo }
+        : {}),
+      ...(data.minimo_garantido_valor !== undefined
+        ? {
+            minimo_garantido_valor: Number(
+              Number(data.minimo_garantido_valor).toFixed(2)
+            ),
+          }
+        : {}),
+      ...(data.minimo_garantido_percentual !== undefined
+        ? { minimo_garantido_percentual: data.minimo_garantido_percentual }
+        : {}),
       aceita_agendamento_online: data.aceita_agendamento_online,
       ativo: data.ativo,
       ...(data.ativo ? { data_saida: null } : {}),

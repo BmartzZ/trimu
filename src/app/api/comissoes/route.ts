@@ -8,6 +8,11 @@ import {
   getUtcRangeForLocalDate,
 } from "@/lib/slots";
 import { FORMAS_PAGAMENTO } from "@/lib/constants";
+import {
+  calcularMinimoGarantidoMensal,
+  calcularRateioClubeExato,
+  type BaseMinimoGarantido,
+} from "@/lib/club-and-minimum";
 import type {
   AgendamentoExtra,
   Barbeiro,
@@ -119,13 +124,119 @@ export async function GET(request: Request) {
     overlapQuery = overlapQuery.eq("barbeiro_id", barberFilterId);
   }
 
-  // Um único Promise.all traz barbeiros, agendamentos (+ extras via join), histórico e sobreposições
+  // Um único Promise.all traz barbeiros, agendamentos (+ extras e pagamentos), histórico, sobreposições e configs Clube/Mínimo
   const [
     { data: barbeirosData },
     { data: agsData },
     { data: histData },
     { data: overlapData },
-  ] = await Promise.all([barbQuery, agsQuery, histQuery, overlapQuery]);
+    { data: cfgClubeMin },
+    { data: assinsClubeData },
+    { data: visitasClubeData },
+  ] = await Promise.all([
+    barbQuery,
+    agsQuery,
+    histQuery,
+    overlapQuery,
+    supabase
+      .from("configuracoes_barbearia")
+      .select(
+        "clube_ativo, clube_divisao_por_visitas, minimo_garantido_ativo, minimo_garantido_base"
+      )
+      .eq("barbearia_id", ctx.barbearia.id)
+      .maybeSingle(),
+    supabase
+      .from("assinaturas_clube")
+      .select(
+        "id, status, data_pagamento, data_vencimento, barbeiro_vendedor_id, valor_pago, comissao_total_centavos, divisao_por_visitas_snapshot"
+      )
+      .eq("barbearia_id", ctx.barbearia.id)
+      .neq("status", "cancelada")
+      .or(
+        `and(data_pagamento.gte.${inicio},data_pagamento.lte.${fim}),and(data_vencimento.gte.${inicio},data_vencimento.lte.${fim})`
+      ),
+    supabase
+      .from("visitas_clube")
+      .select("assinatura_id, barbeiro_atendente_id")
+      .eq("barbearia_id", ctx.barbearia.id),
+  ]);
+
+  const clubeAtivo = Boolean(cfgClubeMin?.clube_ativo ?? false);
+  const minimoModuloAtivo = Boolean(cfgClubeMin?.minimo_garantido_ativo ?? false);
+  const minimoBase: BaseMinimoGarantido =
+    cfgClubeMin?.minimo_garantido_base === "so_servicos"
+      ? "so_servicos"
+      : "servicos_produtos_clube";
+
+  // Verifica se o período selecionado é um mês calendário completo (p/ aplicar mínimo mensal)
+  const [sy, sm, sd] = inicio.split("-").map(Number);
+  const [ey, em, ed] = fim.split("-").map(Number);
+  const ultimoDiaMes = new Date(Date.UTC(sy, sm, 0)).getUTCDate();
+  const isMesCheio = sy === ey && sm === em && sd === 1 && ed === ultimoDiaMes;
+
+  // Comissão do Clube por barbeiro (fechada vs prévia em aberto)
+  const clubeComissaoFechadaPorBarb = new Map<string, number>();
+  const clubePreviaPorBarb = new Map<string, number>();
+  if (clubeAtivo && assinsClubeData) {
+    const visitasPorAssin = new Map<string, Map<string, number>>();
+    for (const v of visitasClubeData ?? []) {
+      const m = visitasPorAssin.get(v.assinatura_id) ?? new Map<string, number>();
+      m.set(v.barbeiro_atendente_id, (m.get(v.barbeiro_atendente_id) ?? 0) + 1);
+      visitasPorAssin.set(v.assinatura_id, m);
+    }
+
+    for (const a of assinsClubeData) {
+      const totalCom = Number(a.comissao_total_centavos ?? 0);
+      if (totalCom <= 0) continue;
+
+      if (!a.divisao_por_visitas_snapshot) {
+        if (
+          a.barbeiro_vendedor_id &&
+          a.data_pagamento >= inicio &&
+          a.data_pagamento <= fim
+        ) {
+          clubeComissaoFechadaPorBarb.set(
+            a.barbeiro_vendedor_id,
+            (clubeComissaoFechadaPorBarb.get(a.barbeiro_vendedor_id) ?? 0) +
+              totalCom
+          );
+        }
+      } else {
+        const encerrado =
+          a.status === "renovada" ||
+          a.status === "vencida" ||
+          a.data_vencimento < today;
+        const pertencaPeriodo = encerrado
+          ? a.data_vencimento >= inicio && a.data_vencimento <= fim
+          : a.data_pagamento >= inicio && a.data_pagamento <= fim;
+        if (!pertencaPeriodo) continue;
+
+        const contagemMap = visitasPorAssin.get(a.id) ?? new Map<string, number>();
+        const shares = calcularRateioClubeExato({
+          comissaoTotalCentavos: totalCom,
+          visitasPorBarbeiro: Array.from(contagemMap.entries()).map(
+            ([barbeiroId, visitas]) => ({ barbeiroId, visitas })
+          ),
+          barbeiroVendedorId: a.barbeiro_vendedor_id ?? null,
+        });
+
+        for (const s of shares) {
+          if (encerrado) {
+            clubeComissaoFechadaPorBarb.set(
+              s.barbeiroId,
+              (clubeComissaoFechadaPorBarb.get(s.barbeiroId) ?? 0) +
+                s.comissaoCentavos
+            );
+          } else {
+            clubePreviaPorBarb.set(
+              s.barbeiroId,
+              (clubePreviaPorBarb.get(s.barbeiroId) ?? 0) + s.comissaoCentavos
+            );
+          }
+        }
+      }
+    }
+  }
 
   const barbeiros = (barbeirosData ?? []) as Barbeiro[];
   const extras: AgendamentoExtra[] = [];
@@ -278,8 +389,26 @@ export async function GET(request: Request) {
         (s, i) => s + i.comissao_extras_centavos,
         0
       );
-      const comissao_total_centavos =
-        comissao_servicos_centavos + comissao_extras_centavos;
+      const clube_comissao_centavos = clubeComissaoFechadaPorBarb.get(b.id) ?? 0;
+      const clube_previa_aberto_centavos = clubePreviaPorBarb.get(b.id) ?? 0;
+      const comissao_subtotal_centavos =
+        comissao_servicos_centavos +
+        comissao_extras_centavos +
+        clube_comissao_centavos;
+
+      const minCalc = calcularMinimoGarantidoMensal({
+        moduloAtivo: minimoModuloAtivo && isMesCheio,
+        barbeiroMinimoAtivo: Boolean(b.minimo_garantido_ativo),
+        minimoValorCentavos: Math.round(
+          Number(b.minimo_garantido_valor ?? 0) * 100
+        ),
+        base: minimoBase,
+        comissaoServicosCentavos: comissao_servicos_centavos,
+        comissaoProdutosCentavos: comissao_extras_centavos,
+        comissaoClubeCentavos: clube_comissao_centavos,
+      });
+
+      const comissao_total_centavos = minCalc.totalFinalCentavos;
 
       const comissao_paga_centavos = itens
         .filter((i) => i.status_pagamento === "pago")
@@ -330,6 +459,20 @@ export async function GET(request: Request) {
           total_servicos_centavos + total_extras_centavos,
         comissao_servicos_centavos,
         comissao_extras_centavos,
+        clube_comissao_centavos,
+        clube_previa_aberto_centavos,
+        comissao_subtotal_centavos,
+        minimo_garantido: {
+          modulo_ativo: minimoModuloAtivo,
+          barbeiro_ativo: Boolean(b.minimo_garantido_ativo),
+          mes_cheio: isMesCheio,
+          base: minimoBase,
+          minimo_valor_centavos: Math.round(
+            Number(b.minimo_garantido_valor ?? 0) * 100
+          ),
+          aplicado: minCalc.aplicado,
+          complemento_centavos: minCalc.complementoCentavos,
+        },
         comissao_total_centavos,
         gorjetas_centavos,
         comissao_paga_centavos,
@@ -362,6 +505,14 @@ export async function GET(request: Request) {
         ),
         comissao_total_centavos: resumoPorBarbeiro.reduce(
           (s, r) => s + r.comissao_total_centavos,
+          0
+        ),
+        clube_comissao_total_centavos: resumoPorBarbeiro.reduce(
+          (s, r) => s + (r.clube_comissao_centavos ?? 0),
+          0
+        ),
+        minimo_complemento_total_centavos: resumoPorBarbeiro.reduce(
+          (s, r) => s + (r.minimo_garantido?.complemento_centavos ?? 0),
           0
         ),
         comissao_paga_centavos: resumoPorBarbeiro.reduce(

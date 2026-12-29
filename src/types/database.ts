@@ -108,6 +108,41 @@ export interface MovimentacaoEstoque {
   usuario_nome?: string;
 }
 
+export interface PlanoClube {
+  id: string;
+  barbearia_id: string;
+  nome: string;
+  descricao: string | null;
+  valor_mensal: number;
+  validade_dias: number;
+  servicos_incluidos: string[];
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type StatusAssinaturaClube = "ativa" | "vencida" | "renovada" | "cancelada";
+
+export interface AssinaturaClube {
+  id: string;
+  barbearia_id: string;
+  cliente_id: string;
+  plano_id: string;
+  data_pagamento: string;
+  data_vencimento: string;
+  barbeiro_vendedor_id: string | null;
+  status: StatusAssinaturaClube;
+  valor_pago: number;
+  forma_pagamento: "pix" | "credito" | "debito" | "dinheiro" | "outro";
+  comissao_total_centavos: number;
+  comissao_pct_snapshot: number;
+  divisao_por_visitas_snapshot: boolean;
+  renovada_de_id: string | null;
+  observacoes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface FechamentoCaixa {
   id: string;
   barbearia_id: string;
@@ -180,6 +215,10 @@ export interface ConfiguracoesBarbearia {
   taxa_cartao_percentual: number;
   descontar_taxas_antes_comissao: boolean;
   pin_bloqueio_min?: number;
+  minimo_garantido_base?: "so_servicos" | "servicos_produtos_clube";
+  clube_divisao_por_visitas?: boolean;
+  clube_dias_alerta_vencimento?: number;
+  clube_comissao_pct_padrao?: number | null;
   compartilhar_faturamento: boolean;
   compartilhar_faturamento_updated_at: string | null;
   compartilhar_faturamento_updated_by: string | null;
@@ -229,6 +268,9 @@ export interface Barbeiro {
   cor_agenda: string;
   comissao_servico_pct: number;
   comissao_extra_pct: number | null;
+  minimo_garantido_ativo?: boolean;
+  minimo_garantido_valor?: number;
+  minimo_garantido_percentual?: number | null;
   aceita_agendamento_online: boolean;
   ordem: number;
   ativo: boolean;
