@@ -1,14 +1,28 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 
 export default function AppAreaError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    void fetch("/api/errors/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rota: typeof window !== "undefined" ? window.location.pathname : "/app",
+        mensagem: error?.message || "Erro inesperado no painel interno",
+        digest: error?.digest ?? null,
+      }),
+    }).catch(() => {});
+  }, [error]);
+
   return (
     <div className="mx-auto max-w-lg rounded-2xl border border-danger-border/70 bg-surface p-8 text-center shadow-calm space-y-5 my-8">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-danger-border bg-danger-bg text-danger-ink">
@@ -19,7 +33,7 @@ export default function AppAreaError({
           Não foi possível carregar esta tela
         </h1>
         <p className="text-sm text-ink-muted">
-          Verifique sua conexão e tente novamente em instantes.
+          O erro foi registrado automaticamente para análise. Verifique sua conexão e tente novamente.
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2.5">
@@ -29,7 +43,7 @@ export default function AppAreaError({
           className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent hover:bg-accent-hover cursor-pointer"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          Recarregar
+          Tentar novamente
         </button>
         <Link
           href="/app"

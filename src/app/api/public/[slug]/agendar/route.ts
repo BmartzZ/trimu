@@ -5,7 +5,7 @@ import { normalizePhoneBR } from "@/lib/phone";
 import { generateCancelToken } from "@/lib/tokens";
 import { getAppUrlFromRequest } from "@/lib/url";
 import { sendBookingConfirmationEmail } from "@/lib/email";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimitPersistent, getClientIp } from "@/lib/rate-limit";
 import {
   computeAvailableSlotsForBarber,
   computeWorkWindows,
@@ -59,7 +59,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
-  const rl = checkRateLimit({
+  const rl = await checkRateLimitPersistent({
     key: `agendar:${getClientIp(request)}`,
     max: 12,
     windowMs: 10 * 60_000,

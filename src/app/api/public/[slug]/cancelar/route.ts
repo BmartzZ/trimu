@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashCancelToken } from "@/lib/tokens";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimitPersistent, getClientIp } from "@/lib/rate-limit";
 import { podeGerenciarPeloLinkPublico } from "@/lib/scheduling-rules";
 
 const cancelarSchema = z.object({
@@ -14,7 +14,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
-  const rl = checkRateLimit({
+  const rl = await checkRateLimitPersistent({
     key: `cancelar:${getClientIp(request)}`,
     max: 15,
     windowMs: 10 * 60_000,

@@ -6,7 +6,9 @@ import {
   BarChart3,
   Check,
   DollarSign,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
   Loader2,
   Lock,
   ShieldCheck,
@@ -236,6 +238,46 @@ export function PrivacidadeManager({
         </div>
       </div>
 
+      {/* Exportação completa de dados (S13) */}
+      <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm space-y-3">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold text-ink">
+            Exportar todos os meus dados
+          </h3>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Os dados da sua barbearia pertencem exclusivamente a você. Baixe uma
+            cópia completa (clientes, serviços, produtos, barbeiros, agendamentos,
+            pagamentos, clube, custos fixos e auditoria) sempre que precisar.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = "/api/config/exportar-dados?formato=xlsx";
+              a.click();
+            }}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent transition hover:bg-accent-hover cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Baixar Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = "/api/config/exportar-dados?formato=json";
+              a.click();
+            }}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border-subtle bg-input px-4 text-xs font-semibold text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            Baixar Backup Completo (.json)
+          </button>
+        </div>
+      </div>
+
       {/* Resumo LGPD */}
       <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm space-y-2">
         <h3 className="text-sm font-bold text-ink">
@@ -245,7 +287,7 @@ export function PrivacidadeManager({
           Toda alteração nesta tela fica registrada no log de auditoria da sua
           barbearia com data, hora e responsável. Somente o perfil{" "}
           <strong className="text-ink">Dono</strong> pode ligar ou desligar o
-          compartilhamento de faturamento.
+          compartilhamento de faturamento ou exportar os dados completos.
         </p>
       </div>
     </div>

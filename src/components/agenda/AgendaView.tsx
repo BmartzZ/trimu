@@ -10,6 +10,7 @@ import {
   Loader2,
   Moon,
   Plus,
+  Printer,
   Trash2,
   Utensils,
 } from "lucide-react";
@@ -88,6 +89,7 @@ export function AgendaView({
   const [payload, setPayload] = useState<AgendaPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
 
   // Modais / sheets
   const [encaixeOpen, setEncaixeOpen] = useState(false);
@@ -131,6 +133,17 @@ export function AgendaView({
       .then((json) => {
         setPayload(json);
         setError(null);
+        setOfflineSavedAt(null);
+        if (modo === "dia" && typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              `trimu-agenda-offline-${dataRef}`,
+              JSON.stringify({ savedAt: new Date().toISOString(), payload: json })
+            );
+          } catch {
+            // Ignora cota de armazenamento
+          }
+        }
         if (json.barbeiros?.length > 0) {
           setMobileBarbeiroId((prev) =>
             json.barbeiros.some((b: Barbeiro) => b.id === prev)
@@ -142,6 +155,26 @@ export function AgendaView({
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
+        if (modo === "dia" && typeof window !== "undefined") {
+          try {
+            const cachedRaw = window.localStorage.getItem(
+              `trimu-agenda-offline-${dataRef}`
+            );
+            if (cachedRaw) {
+              const cached = JSON.parse(cachedRaw) as {
+                savedAt: string;
+                payload: AgendaPayload;
+              };
+              setPayload(cached.payload);
+              setOfflineSavedAt(formatTimeInTz(cached.savedAt, timeZone));
+              setError(null);
+              setLoading(false);
+              return;
+            }
+          } catch {
+            // Ignora cache corrompido
+          }
+        }
         setError(err instanceof Error ? err.message : "Erro ao carregar.");
         setLoading(false);
       });
@@ -149,7 +182,7 @@ export function AgendaView({
     return () => {
       controller.abort();
     };
-  }, [modo, dataRef, barbeiroFiltro, refreshTick]);
+  }, [modo, dataRef, barbeiroFiltro, refreshTick, timeZone]);
 
   function stepDate(direction: -1 | 1) {
     if (modo === "mes") {
@@ -586,6 +619,16 @@ export function AgendaView({
 
         <div className="flex flex-wrap items-center gap-2">
           <a
+            href={`/app/agenda/imprimir?data=${encodeURIComponent(dataRef)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Imprimir ou salvar agenda do dia em PDF"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-surface-muted"
+          >
+            <Printer className="h-3.5 w-3.5 text-accent" />
+            Imprimir / PDF
+          </a>
+          <a
             href={`/${slugBarbearia}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -788,6 +831,13 @@ export function AgendaView({
       </div>
 
       {/* Estado de erro / carregamento */}
+      {offlineSavedAt && (
+        <div className="rounded-xl border border-warning-border bg-warning-bg/75 px-3.5 py-2 text-xs text-warning-ink">
+          Sem conexão — exibindo versão somente leitura salva às{" "}
+          <strong className="font-mono">{offlineSavedAt}</strong>.
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
           {error}

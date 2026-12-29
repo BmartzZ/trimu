@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getInitials } from "@/lib/dates";
+import { SUPPORT_CONFIG } from "@/lib/support-config";
 import {
   formatBadgeCount,
   NOTIFICATIONS_EVENT,
@@ -679,6 +680,27 @@ export function AppShell({
               <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
+          <p className="px-2 pt-1 text-[10px] leading-snug text-ink-muted/85">
+            Suporte:{" "}
+            {SUPPORT_CONFIG.whatsapp ? (
+              <a
+                href={`https://wa.me/${SUPPORT_CONFIG.whatsapp.replace(/\D/g, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-accent-ink hover:underline"
+              >
+                WhatsApp
+              </a>
+            ) : (
+              <a
+                href={`mailto:${SUPPORT_CONFIG.email}`}
+                className="font-medium text-accent-ink hover:underline"
+              >
+                {SUPPORT_CONFIG.email}
+              </a>
+            )}{" "}
+            · {SUPPORT_CONFIG.horario} ({SUPPORT_CONFIG.prazo})
+          </p>
         </div>
       </aside>
 

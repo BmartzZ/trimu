@@ -1,15 +1,29 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
 
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    void fetch("/api/errors/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rota: typeof window !== "undefined" ? window.location.pathname : "/",
+        mensagem: error?.message || "Erro inesperado na página",
+        digest: error?.digest ?? null,
+      }),
+    }).catch(() => {});
+  }, [error]);
+
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-12 text-center">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
@@ -30,7 +44,7 @@ export default function GlobalError({
             Algo saiu do esperado
           </h1>
           <p className="text-sm text-ink-muted">
-            Tente carregar novamente. Se o problema continuar, atualize a página.
+            Já registramos o ocorrido automaticamente (sem dados pessoais de clientes). Tente carregar novamente.
           </p>
         </div>
 

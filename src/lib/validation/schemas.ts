@@ -44,7 +44,7 @@ export const loginSchema = z.object({
 export const cadastroSchema = z.object({
   nomeDono: z.string().trim().min(2, "Informe seu nome completo."),
   email: z.string().trim().email("Informe um e-mail válido."),
-  password: z.string().min(6, "A senha deve ter pelo menos 6 caracteres."),
+  password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
   nomeBarbearia: z.string().trim().min(2, "Informe o nome da barbearia."),
   slug: slugSchema,
   telefoneWhatsapp: z.string().trim().optional().or(z.literal("")),
@@ -219,7 +219,7 @@ export const criarBarbeiroSchema = z.object({
   apelido: z.string().trim().max(40).optional().or(z.literal("")),
   telefone_whatsapp: z.string().trim().optional().or(z.literal("")),
   email: z.string().trim().email("Informe um e-mail válido para login."),
-  password: z.string().min(6, "A senha inicial deve ter pelo menos 6 caracteres."),
+  password: z.string().min(8, "A senha inicial deve ter pelo menos 8 caracteres."),
   cor_agenda: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Cor inválida.")
@@ -259,5 +259,5 @@ export const atualizarBarbeiroSchema = z.object({
   nova_senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, "A nova senha deve ter pelo menos 6 caracteres."),
+    .refine((v) => !v || v.length >= 8, "A nova senha deve ter pelo menos 8 caracteres."),
 });

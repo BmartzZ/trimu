@@ -3,10 +3,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { normalizePhoneBR } from "@/lib/phone";
 import { cadastroSchema } from "@/lib/validation/schemas";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimitPersistent, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const rl = checkRateLimit({
+  const rl = await checkRateLimitPersistent({
     key: `cadastro:${getClientIp(request)}`,
     max: 5,
     windowMs: 10 * 60_000,

@@ -21,6 +21,7 @@ import { formatPhoneBR } from "@/lib/phone";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MeuAlmocoCard } from "@/components/conta/MeuAlmocoCard";
 import { AdminPinCard } from "@/components/conta/AdminPinCard";
+import { MfaCard } from "@/components/conta/MfaCard";
 import type { PapelUsuario } from "@/types/database";
 
 interface ContaViewProps {
@@ -256,8 +257,8 @@ export function ContaView({
     setPwdError(null);
     setPwdSaved(false);
 
-    if (newPassword.length < 6) {
-      setPwdError("A nova senha precisa ter pelo menos 6 caracteres.");
+    if (newPassword.length < 8) {
+      setPwdError("A nova senha precisa ter pelo menos 8 caracteres.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -615,7 +616,7 @@ export function ContaView({
           <div>
             <h2 className="text-sm font-bold text-ink">Alterar senha</h2>
             <p className="text-xs text-ink-muted">
-              Use pelo menos 6 caracteres. Sua nova senha vale no próximo login.
+              Use pelo menos 8 caracteres. Sua nova senha vale no próximo login.
             </p>
           </div>
         </div>
@@ -653,7 +654,7 @@ export function ContaView({
                     setNewPassword(e.target.value);
                     setPwdSaved(false);
                   }}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 8 caracteres"
                   className="h-11 w-full rounded-xl border border-border-subtle bg-input pl-3.5 pr-10 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                 />
                 <button
@@ -684,7 +685,7 @@ export function ContaView({
                   type={showConfirmPwd ? "text" : "password"}
                   autoComplete="new-password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
@@ -724,7 +725,12 @@ export function ContaView({
         </form>
       </section>
 
-      {isDono && <AdminPinCard />}
+      {isDono && (
+        <>
+          <MfaCard />
+          <AdminPinCard />
+        </>
+      )}
     </div>
   );
 }

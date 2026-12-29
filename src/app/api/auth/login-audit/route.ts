@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkRateLimitPersistent, getClientIp } from "@/lib/rate-limit";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const rl = await checkRateLimitPersistent({
+    key: `login-audit:${getClientIp(request)}`,
+    max: 30,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "Muitas tentativas. Aguarde alguns minutos." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   const ctx = await getSessionContext();
   if (!ctx) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });

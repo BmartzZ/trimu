@@ -60,6 +60,7 @@ import {
   OnboardingChecklist,
   type OnboardingStep,
 } from "@/components/painel/OnboardingChecklist";
+import { SystemErrorsAlert } from "@/components/painel/SystemErrorsAlert";
 import type { LossSummary } from "@/lib/losses";
 import type { FormaPagamento, OrigemCliente } from "@/types/database";
 
@@ -658,6 +659,8 @@ export function PainelView({
           )}
         </div>
       </div>
+
+      {isDono && <SystemErrorsAlert />}
 
       {/* Barra de período */}
       {isDono && onboardingSteps.length > 0 && (

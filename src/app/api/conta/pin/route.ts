@@ -5,6 +5,7 @@ import { getSessionContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashPin, isValidPinFormat, PIN_MAX_TENTATIVAS } from "@/lib/security/pin";
 import { getPinBloqueioMin } from "@/lib/security/pin-server";
+import { checkRateLimitPersistent, getClientIp } from "@/lib/rate-limit";
 
 const setPinSchema = z.object({
   pin: z.string().trim().regex(/^\d{4}$/, "O PIN deve ter exatamente 4 números."),
@@ -60,6 +61,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const rl = await checkRateLimitPersistent({
+    key: `pin:${getClientIp(request)}`,
+    max: 10,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "Muitas tentativas de PIN. Aguarde alguns minutos." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   const ctx = await getSessionContext();
   if (!ctx) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
