@@ -24,7 +24,7 @@ export async function GET(
   let agQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbearia_id, barbeiro_id, cliente_id, servico_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, fim, status, canal_agendamento, origem_cliente, forma_pagamento, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, valor_extras_centavos, comissao_extras_centavos, valor_total_centavos, comissao_total_centavos, cancelado_por, cancelado_em, motivo_cancelamento, concluido_em, falta_marcada_em, observacoes, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
+      "id, barbearia_id, barbeiro_id, cliente_id, servico_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, fim, status, canal_agendamento, origem_cliente, forma_pagamento, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, valor_extras_centavos, comissao_extras_centavos, valor_total_centavos, comissao_total_centavos, cancelado_por, cancelado_em, motivo_cancelamento, concluido_em, falta_marcada_em, agendado_em, faltou_em, remarcado_em, fechado_em, reaberto_em, valor_tabela, desconto, valor_pago, gorjeta, comissao_calculada, comissao_ajustada, motivo_ajuste, obs_comanda, importado_historico, observacoes, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
     )
     .eq("id", id)
     .eq("barbearia_id", ctx.barbearia.id);
@@ -50,7 +50,7 @@ export async function GET(
     cliente: cli ?? null,
   };
 
-  const [{ data: extras }, { data: eventos }, { data: extrasCatalogo }, { data: barb }] =
+  const [{ data: extras }, { data: eventos }, { data: extrasCatalogo }, { data: barb }, { data: barbeirosAtivos }] =
     await Promise.all([
       supabase
         .from("agendamento_extras")
@@ -78,6 +78,12 @@ export async function GET(
         .eq("id", agendamento.barbeiro_id)
         .eq("barbearia_id", ctx.barbearia.id)
         .maybeSingle(),
+      supabase
+        .from("barbeiros")
+        .select("id, nome, apelido, cor_agenda, ativo")
+        .eq("barbearia_id", ctx.barbearia.id)
+        .eq("ativo", true)
+        .order("ordem", { ascending: true }),
     ]);
 
   const pctServico = Number(
@@ -135,6 +141,8 @@ export async function GET(
     extras: enrichedExtras,
     eventos: (eventos ?? []) as AgendamentoEvento[],
     extrasCatalogo: (extrasCatalogo ?? []) as Servico[],
+    barbeirosAtivos: barbeirosAtivos ?? [],
+    isDono: ctx.perfil.papel === "dono",
     comissaoPreview: {
       pctServico,
       pctExtra,

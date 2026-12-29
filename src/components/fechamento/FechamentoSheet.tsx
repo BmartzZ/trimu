@@ -3,37 +3,45 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  CalendarClock,
   CalendarX2,
   Check,
   ChevronDown,
   ChevronUp,
+  FileText,
   History,
   Loader2,
   MessageCircle,
   Plus,
   RotateCcw,
   Sparkles,
+  Tag,
   Trash2,
   UserX,
   X,
 } from "lucide-react";
 import {
-  calcularComissaoCentavos,
   formatBRL,
   formatPct,
   parseBRLToCentavos,
 } from "@/lib/money";
+import { calcularComandaHalfUp } from "@/lib/money-half-up";
 import { buildWhatsAppUrl, formatPhoneBR } from "@/lib/phone";
 import { formatTimeInTz } from "@/lib/slots";
 import {
   EVENTO_LABELS,
   FORMAS_PAGAMENTO,
+  getMotivoAjusteLabel,
   getOrigemLabel,
   getPagamentoLabel,
+  MOTIVOS_AJUSTE_COMANDA,
   MOTIVOS_CANCELAMENTO,
   ORIGENS_SELECIONAVEIS,
   STATUS_META,
 } from "@/lib/constants";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { TimePicker } from "@/components/ui/TimePicker";
+import { Select } from "@/components/ui/Select";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { notifyNotificationsChanged } from "@/lib/notifications";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
@@ -44,19 +52,42 @@ import type {
   AgendamentoItem,
   Barbeiro,
   FormaPagamento,
+  MotivoAjusteComanda,
   OrigemCliente,
   Servico,
 } from "@/types/database";
+
+interface BarbeiroResumo {
+  id: string;
+  nome: string;
+  apelido: string | null;
+  cor_agenda: string;
+  ativo: boolean;
+}
 
 interface DetailPayload {
   agendamento: AgendamentoItem;
   extras: AgendamentoExtra[];
   eventos: AgendamentoEvento[];
   extrasCatalogo: Servico[];
+  barbeirosAtivos?: BarbeiroResumo[];
+  isDono?: boolean;
   comissaoPreview: {
     pctServico: number;
     pctExtra: number;
   };
+}
+
+function centavosToInput(centavos: number): string {
+  return (Math.max(0, Math.trunc(centavos)) / 100).toFixed(2).replace(".", ",");
+}
+
+function parseMoneyInputToCentavos(raw: string): number | null {
+  const cleaned = raw.trim();
+  if (!cleaned) return 0;
+  const val = parseBRLToCentavos(cleaned);
+  if (Number.isNaN(val) || val < 0) return null;
+  return val;
 }
 
 export function FechamentoSheet({
@@ -78,12 +109,19 @@ export function FechamentoSheet({
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  // Campos de fechamento
+  // Campos de fechamento (B1, 5.1, F3)
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento | null>(
     null
   );
   const [origemCliente, setOrigemCliente] =
     useState<OrigemCliente>("nao_informada");
+  const [valorPagoEditado, setValorPagoEditado] = useState<string | null>(null);
+  const [motivoAjuste, setMotivoAjuste] = useState<MotivoAjusteComanda | null>(
+    null
+  );
+  const [obsComanda, setObsComanda] = useState("");
+  const [savingNota, setSavingNota] = useState(false);
+  const [notaSalva, setNotaSalva] = useState(false);
 
   // Extra livre
   const [showExtraLivre, setShowExtraLivre] = useState(false);
@@ -91,10 +129,13 @@ export function FechamentoSheet({
   const [extraValor, setExtraValor] = useState("");
 
   // Painéis secundários
-  const [modoAcao, setModoAcao] = useState<"normal" | "falta" | "cancelar">(
-    "normal"
-  );
+  const [modoAcao, setModoAcao] = useState<
+    "normal" | "falta" | "cancelar" | "remarcar"
+  >("normal");
   const [motivo, setMotivo] = useState("");
+  const [remarcarData, setRemarcarData] = useState("");
+  const [remarcarHora, setRemarcarHora] = useState("");
+  const [remarcarBarbeiroId, setRemarcarBarbeiroId] = useState("");
   const [editandoPagamento, setEditandoPagamento] = useState(false);
   const [showHistorico, setShowHistorico] = useState(false);
   const [confirmReabrir, setConfirmReabrir] = useState(false);
@@ -138,20 +179,40 @@ export function FechamentoSheet({
                 origemCliente: OrigemCliente;
                 extraDesc: string;
                 extraValor: string;
+                valorPagoEditado?: string | null;
+                motivoAjuste?: MotivoAjusteComanda | null;
+                obsComanda?: string;
               }>(`fechamento:${agendamentoId}`)
             : null;
+
+        // Preenche defaults do remarcar com data/hora/barbeiro atuais
+        const localDateStr = new Intl.DateTimeFormat("en-CA", {
+          timeZone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(agData.inicio));
+        setRemarcarData(localDateStr);
+        setRemarcarHora(formatTimeInTz(agData.inicio, timeZone));
+        setRemarcarBarbeiroId(agData.barbeiro_id);
 
         if (
           saved &&
           (saved.formaPagamento ||
             saved.extraDesc.trim() ||
             saved.extraValor.trim() ||
+            saved.valorPagoEditado !== undefined && saved.valorPagoEditado !== null ||
+            Boolean(saved.motivoAjuste) ||
+            Boolean(saved.obsComanda?.trim()) ||
             (saved.origemCliente && saved.origemCliente !== origemSalva))
         ) {
           setFormaPagamento(saved.formaPagamento);
           setOrigemCliente(saved.origemCliente || origemSalva);
           setExtraDesc(saved.extraDesc || "");
           setExtraValor(saved.extraValor || "");
+          setValorPagoEditado(saved.valorPagoEditado ?? null);
+          setMotivoAjuste(saved.motivoAjuste ?? null);
+          setObsComanda(saved.obsComanda ?? agData.obs_comanda ?? "");
           if (saved.extraDesc.trim() || saved.extraValor.trim()) {
             setShowExtraLivre(true);
           }
@@ -163,6 +224,9 @@ export function FechamentoSheet({
               : (agData.forma_pagamento ?? "pix")
           );
           setOrigemCliente(origemSalva);
+          setValorPagoEditado(null);
+          setMotivoAjuste((agData.motivo_ajuste as MotivoAjusteComanda | null) ?? null);
+          setObsComanda(agData.obs_comanda ?? "");
           setDraftRestored(false);
         }
         setError(null);
@@ -177,7 +241,7 @@ export function FechamentoSheet({
     return () => {
       controller.abort();
     };
-  }, [agendamentoId, refreshTick]);
+  }, [agendamentoId, refreshTick, timeZone]);
 
   // Salva rascunho automático enquanto o atendimento estiver aberto
   useEffect(() => {
@@ -185,12 +249,22 @@ export function FechamentoSheet({
       return;
     }
     const timer = window.setTimeout(() => {
-      if (formaPagamento || extraDesc.trim() || extraValor.trim()) {
+      if (
+        formaPagamento ||
+        extraDesc.trim() ||
+        extraValor.trim() ||
+        valorPagoEditado !== null ||
+        motivoAjuste !== null ||
+        obsComanda.trim()
+      ) {
         saveDraft(draftKey, {
           formaPagamento,
           origemCliente,
           extraDesc,
           extraValor,
+          valorPagoEditado,
+          motivoAjuste,
+          obsComanda,
         });
       }
     }, 300);
@@ -203,6 +277,9 @@ export function FechamentoSheet({
     origemCliente,
     extraDesc,
     extraValor,
+    valorPagoEditado,
+    motivoAjuste,
+    obsComanda,
   ]);
 
   if (!agendamentoId) return null;
@@ -282,17 +359,91 @@ export function FechamentoSheet({
       setError("Escolha como recebeu o pagamento antes de concluir.");
       return;
     }
+    if (valorPagoParsedCentavos === null) {
+      setError("Informe um valor a receber válido (ex.: 40,00 ou 0,00).");
+      return;
+    }
+    if (calculoPreview.erroValidacao) {
+      setError(calculoPreview.erroValidacao);
+      return;
+    }
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/concluir`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ formaPagamento, origemCliente }),
+        body: JSON.stringify({
+          formaPagamento,
+          origemCliente,
+          valorPagoCentavos: valorPagoParsedCentavos,
+          motivoAjuste: calculoPreview.exigeMotivo
+            ? motivoAjuste
+            : motivoAjuste === "vale_presente"
+              ? "vale_presente"
+              : null,
+          obsComanda: obsComanda.trim() || null,
+        }),
       }
     );
     if (ok) {
       if (draftKey) clearDraft(draftKey);
       setDraftRestored(false);
+      setValorPagoEditado(null);
+      setModoAcao("normal");
+    }
+  }
+
+  async function handleSalvarNota() {
+    setSavingNota(true);
+    setError(null);
+    setNotaSalva(false);
+    try {
+      const res = await fetch(
+        `/api/agenda/agendamentos/${agendamentoId}/notas`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ obsComanda: obsComanda.trim() || null }),
+        }
+      );
+      if (res.status === 401) {
+        emitSessionExpired();
+        setError("Sua sessão expirou. Seu rascunho foi salvo.");
+        return;
+      }
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Não foi possível salvar a nota.");
+        return;
+      }
+      setNotaSalva(true);
+      setTimeout(() => setNotaSalva(false), 2000);
+      reloadDetail();
+    } catch {
+      setError("Erro de conexão ao salvar nota.");
+    } finally {
+      setSavingNota(false);
+    }
+  }
+
+  async function handleRemarcar() {
+    if (!remarcarData || !remarcarHora) {
+      setError("Informe a nova data e horário.");
+      return;
+    }
+    const ok = await runAction(
+      `/api/agenda/agendamentos/${agendamentoId}/remarcar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          data: remarcarData,
+          hora: remarcarHora,
+          barbeiroId: remarcarBarbeiroId || null,
+        }),
+      }
+    );
+    if (ok) {
       setModoAcao("normal");
     }
   }
@@ -355,19 +506,48 @@ export function FechamentoSheet({
   const extras = detail?.extras ?? [];
   const eventos = detail?.eventos ?? [];
   const extrasCatalogo = detail?.extrasCatalogo ?? [];
+  const barbeirosAtivos = detail?.barbeirosAtivos ?? [];
+  const isDonoDetail = detail?.isDono ?? false;
   const barb = ag ? barbeiroMap.get(ag.barbeiro_id) : undefined;
 
   const extrasTotal = extras.reduce((s, e) => s + e.valor_centavos, 0);
   const extrasComissaoTotal = extras.reduce((s, e) => s + e.comissao_centavos, 0);
   const totalAtendimento = (ag?.preco_servico_centavos ?? 0) + extrasTotal;
 
+  const valorPagoParsedCentavos =
+    valorPagoEditado === null
+      ? totalAtendimento
+      : parseMoneyInputToCentavos(valorPagoEditado);
+  const valorPagoDisplayCentavos =
+    valorPagoParsedCentavos === null ? totalAtendimento : valorPagoParsedCentavos;
+
   const pctServico = detail?.comissaoPreview.pctServico ?? 0;
-  const comissaoServicoPrevista = ag
+  const pctExtra = detail?.comissaoPreview.pctExtra ?? pctServico;
+
+  const calculoPreview = calcularComandaHalfUp({
+    precoServicoCentavos: ag?.preco_servico_centavos ?? 0,
+    extrasValorCentavos: extrasTotal,
+    extrasComissaoCentavos: extrasComissaoTotal,
+    valorPagoCentavos: valorPagoDisplayCentavos,
+    pctServico,
+    pctExtra,
+    motivoAjuste: motivoAjuste ?? null,
+    obsComanda,
+  });
+
+  const comissaoTotal = ag
     ? ag.status === "concluido"
-      ? (ag.comissao_servico_centavos ?? 0)
-      : calcularComissaoCentavos(ag.preco_servico_centavos, pctServico)
+      ? (ag.comissao_total_centavos ?? 0)
+      : calculoPreview.comissaoTotalCentavos
     : 0;
-  const comissaoTotal = comissaoServicoPrevista + extrasComissaoTotal;
+
+  const descontoInputStr = centavosToInput(
+    Math.max(0, totalAtendimento - valorPagoDisplayCentavos)
+  );
+  const podeConcluir =
+    Boolean(formaPagamento) &&
+    valorPagoParsedCentavos !== null &&
+    !calculoPreview.erroValidacao;
 
   const dateFmt = new Intl.DateTimeFormat("pt-BR", {
     timeZone,
@@ -442,6 +622,9 @@ export function FechamentoSheet({
                   setDraftRestored(false);
                   setExtraDesc("");
                   setExtraValor("");
+                  setValorPagoEditado(null);
+                  setMotivoAjuste(null);
+                  setObsComanda(ag?.obs_comanda ?? "");
                   setFormaPagamento(null);
                 }}
                 className="font-semibold underline cursor-pointer"
@@ -621,9 +804,183 @@ export function FechamentoSheet({
                 </div>
               )}
 
-              {/* FLUXO AGENDADO -> SELEÇÃO DE PAGAMENTO & ORIGEM */}
+              {/* FLUXO AGENDADO -> VALOR EDITÁVEL, MOTIVO OBRIGATÓRIO, PAGAMENTO & ORIGEM */}
               {ag.status === "agendado" && modoAcao === "normal" && (
                 <div className="space-y-4">
+                  {/* B1 + 5.1: Valor editável com cálculo automático de desconto */}
+                  <div className="space-y-3 rounded-2xl border border-border-subtle bg-canvas/55 p-3.5 sm:p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
+                        <Tag className="h-3.5 w-3.5 text-accent" />
+                        Valor da comanda
+                      </span>
+                      <span className="text-xs text-ink-muted tabular-nums">
+                        Tabela:{" "}
+                        <strong className="text-ink">
+                          {formatBRL(totalAtendimento)}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="valorReceber"
+                          className="block text-[11px] font-medium text-ink-muted"
+                        >
+                          Valor a receber (R$)
+                        </label>
+                        <input
+                          id="valorReceber"
+                          inputMode="decimal"
+                          value={
+                            valorPagoEditado === null
+                              ? centavosToInput(totalAtendimento)
+                              : valorPagoEditado
+                          }
+                          onChange={(e) => {
+                            setValorPagoEditado(e.target.value);
+                            setError(null);
+                          }}
+                          placeholder="0,00"
+                          className="h-11 w-full rounded-xl border border-border-strong/70 bg-input px-3 text-sm font-bold tabular-nums text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="valorDesconto"
+                          className="block text-[11px] font-medium text-ink-muted"
+                        >
+                          Desconto (R$)
+                        </label>
+                        <input
+                          id="valorDesconto"
+                          inputMode="decimal"
+                          value={descontoInputStr}
+                          onChange={(e) => {
+                            const desc = parseMoneyInputToCentavos(e.target.value);
+                            if (desc === null) return;
+                            const novoPago = Math.max(0, totalAtendimento - desc);
+                            setValorPagoEditado(centavosToInput(novoPago));
+                            setError(null);
+                          }}
+                          placeholder="0,00"
+                          className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm font-semibold tabular-nums text-ink focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setValorPagoEditado(centavosToInput(totalAtendimento));
+                          if (motivoAjuste !== "vale_presente") {
+                            setMotivoAjuste(null);
+                          }
+                        }}
+                        className={`h-7 rounded-lg border px-2.5 text-[11px] font-medium transition cursor-pointer ${
+                          valorPagoDisplayCentavos === totalAtendimento
+                            ? "border-accent/50 bg-accent-soft text-accent-ink"
+                            : "border-border-subtle bg-surface text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        Valor cheio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setValorPagoEditado("0,00");
+                          setError(null);
+                        }}
+                        className={`h-7 rounded-lg border px-2.5 text-[11px] font-medium transition cursor-pointer ${
+                          valorPagoDisplayCentavos === 0
+                            ? "border-warning-border bg-warning-bg text-warning-ink"
+                            : "border-border-subtle bg-surface text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        Zerar (R$ 0,00)
+                      </button>
+                    </div>
+
+                    {valorPagoParsedCentavos === null && (
+                      <p className="text-[11px] font-medium text-danger-ink">
+                        Digite um valor válido (ex.: 40,00 ou 0,00).
+                      </p>
+                    )}
+
+                    {/* Regra bloqueante 5.1: comanda zerada ou com desconto exige motivo! */}
+                    {calculoPreview.exigeMotivo && (
+                      <div className="space-y-2.5 rounded-xl border border-warning-border bg-warning-bg/70 p-3">
+                        <div className="flex items-start gap-2 text-xs text-warning-ink">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <div>
+                            <p className="font-bold">
+                              {valorPagoDisplayCentavos === 0
+                                ? "Por que esta comanda está zerada?"
+                                : "Por que esta comanda está com desconto?"}
+                            </p>
+                            <p className="mt-0.5 text-[11px] opacity-90">
+                              Desconto de{" "}
+                              <strong className="tabular-nums">
+                                {formatBRL(calculoPreview.descontoCentavos)}
+                              </strong>{" "}
+                              · Escolha um motivo obrigatório para liberar o fechamento.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {MOTIVOS_AJUSTE_COMANDA.map((m) => (
+                            <button
+                              key={m.value}
+                              type="button"
+                              onClick={() => {
+                                setMotivoAjuste(m.value);
+                                setError(null);
+                              }}
+                              className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
+                                motivoAjuste === m.value
+                                  ? "border-accent bg-accent text-on-accent"
+                                  : "border-border-subtle bg-surface text-ink hover:border-accent/50"
+                              }`}
+                            >
+                              <span className="block text-xs font-semibold leading-tight">
+                                {m.label}
+                              </span>
+                              <span
+                                className={`block text-[10px] leading-tight mt-0.5 ${
+                                  motivoAjuste === m.value
+                                    ? "text-on-accent/80"
+                                    : "text-ink-muted"
+                                }`}
+                              >
+                                {m.hint}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                        {motivoAjuste === "vale_presente" && (
+                          <p className="rounded-lg border border-info-border bg-info-bg px-2.5 py-1.5 text-[11px] text-info-ink">
+                            <strong>Vale-presente pago:</strong> a comissão é
+                            calculada normalmente sobre o valor de tabela (
+                            {formatBRL(totalAtendimento)}).
+                          </p>
+                        )}
+                        {motivoAjuste === "voucher_cortesia" && (
+                          <p className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
+                            Cortesia: comissão zerada (R$ 0,00).
+                          </p>
+                        )}
+                        {motivoAjuste === "outro" &&
+                          obsComanda.trim().length < 2 && (
+                            <p className="text-[11px] font-semibold text-danger-ink">
+                              Preencha as notas da comanda abaixo explicando o motivo.
+                            </p>
+                          )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -692,6 +1049,27 @@ export function FechamentoSheet({
               {ag.status === "concluido" && (
                 <div className="space-y-3">
                   <div className="rounded-xl border border-success-border bg-success-bg p-4 space-y-2 text-xs">
+                    {Number(ag.desconto ?? 0) > 0 || ag.motivo_ajuste ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-success-border/60">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-bg px-2 py-0.5 text-[10px] font-bold text-warning-ink">
+                            <Tag className="h-3 w-3" />
+                            {getMotivoAjusteLabel(ag.motivo_ajuste)}
+                          </span>
+                          <span className="tabular-nums text-success-ink/80">
+                            Tabela: {formatBRL(Math.round(Number(ag.valor_tabela ?? 0) * 100) || (ag.preco_servico_centavos + ag.valor_extras_centavos))}
+                          </span>
+                        </div>
+                        {Number(ag.desconto ?? 0) > 0 && (
+                          <div className="flex justify-between">
+                            <span className="text-success-ink/80">Desconto</span>
+                            <span className="font-semibold tabular-nums text-warning-ink">
+                              -{formatBRL(Math.round(Number(ag.desconto ?? 0) * 100))}
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    ) : null}
                     <div className="flex justify-between">
                       <span className="text-success-ink/80">Total recebido</span>
                       <span className="text-sm font-bold tabular-nums text-success-ink">
@@ -882,6 +1260,48 @@ export function FechamentoSheet({
                 </div>
               )}
 
+              {/* F3 — Notas da comanda (visível e editável para dono e barbeiro) */}
+              <div className="space-y-2 rounded-2xl border border-border-subtle bg-canvas/55 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="obsComanda"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-muted"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-accent" />
+                    Notas da comanda
+                    {calculoPreview.exigeMotivo && motivoAjuste === "outro" && (
+                      <span className="text-danger-ink">*</span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={savingNota}
+                    onClick={handleSalvarNota}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-ink hover:bg-surface-muted disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingNota ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : notaSalva ? (
+                      <Check className="h-3 w-3 text-success-ink" />
+                    ) : null}
+                    {notaSalva ? "Salva" : "Salvar nota"}
+                  </button>
+                </div>
+                <textarea
+                  id="obsComanda"
+                  rows={2}
+                  maxLength={500}
+                  value={obsComanda}
+                  onChange={(e) => {
+                    setObsComanda(e.target.value);
+                    setNotaSalva(false);
+                    setError(null);
+                  }}
+                  placeholder="Pedidos especiais, voucher, modelo, observação do desconto..."
+                  className="w-full rounded-xl border border-border-subtle bg-input px-3 py-2 text-xs text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                />
+              </div>
+
               {/* Histórico (Auditoria) */}
               {eventos.length > 0 && (
                 <div className="border-t border-border-subtle pt-3">
@@ -932,14 +1352,18 @@ export function FechamentoSheet({
           <div className="shrink-0 border-t border-border-subtle bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
             {modoAcao === "normal" ? (
               <div className="space-y-2">
-                {!formaPagamento && (
+                {calculoPreview.erroValidacao ? (
+                  <p className="text-center text-[11px] font-semibold text-warning-ink">
+                    {calculoPreview.erroValidacao}
+                  </p>
+                ) : !formaPagamento ? (
                   <p className="text-center text-[11px] font-medium text-ink-muted">
                     Escolha acima em <strong className="text-ink">Recebido via</strong> para liberar o botão concluir.
                   </p>
-                )}
+                ) : null}
                 <button
                   type="button"
-                  disabled={busy || !formaPagamento}
+                  disabled={busy || !podeConcluir}
                   onClick={handleConcluir}
                   className="btn-concluir flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent shadow-calm transition hover:bg-accent-hover disabled:cursor-not-allowed cursor-pointer"
                 >
@@ -948,20 +1372,33 @@ export function FechamentoSheet({
                   ) : (
                     <Check className="h-4 w-4" />
                   )}
-                  Concluir · {formatBRL(totalAtendimento)}
+                  Concluir · {formatBRL(valorPagoDisplayCentavos)}
                 </button>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     disabled={busy}
+                    title="Marcar que o cliente faltou"
                     onClick={() => {
                       setMotivo("");
                       setModoAcao("falta");
                     }}
-                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-danger-border bg-danger-bg text-xs font-semibold text-danger-ink hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                    className="flex h-10 items-center justify-center gap-1 rounded-xl border border-danger-border bg-danger-bg px-2 text-xs font-semibold text-danger-ink hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
                   >
-                    <UserX className="h-4 w-4" />
-                    Faltou
+                    <UserX className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Não veio</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setError(null);
+                      setModoAcao("remarcar");
+                    }}
+                    className="flex h-10 items-center justify-center gap-1 rounded-xl border border-accent/40 bg-accent-soft px-2 text-xs font-semibold text-accent-ink hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Remarcar</span>
                   </button>
                   <button
                     type="button"
@@ -970,10 +1407,73 @@ export function FechamentoSheet({
                       setMotivo("");
                       setModoAcao("cancelar");
                     }}
-                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-input text-xs font-semibold text-ink-muted hover:text-ink active:scale-[0.98] transition cursor-pointer"
+                    className="flex h-10 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-input px-2 text-xs font-semibold text-ink-muted hover:text-ink active:scale-[0.98] transition cursor-pointer"
                   >
-                    <CalendarX2 className="h-4 w-4" />
-                    Cancelar
+                    <CalendarX2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Cancelar</span>
+                  </button>
+                </div>
+              </div>
+            ) : modoAcao === "remarcar" ? (
+              <div className="space-y-3 rounded-xl border border-accent/40 bg-accent-soft/45 p-3">
+                <p className="text-xs font-bold text-ink">
+                  Remarcar horário ({ag.duracao_min} min)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-semibold uppercase text-ink-muted">
+                      Nova data
+                    </label>
+                    <DatePicker
+                      size="sm"
+                      value={remarcarData}
+                      onChange={setRemarcarData}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-semibold uppercase text-ink-muted">
+                      Novo horário
+                    </label>
+                    <TimePicker
+                      value={remarcarHora}
+                      onChange={setRemarcarHora}
+                      minuteStep={5}
+                      className="h-9 w-full rounded-xl px-2.5 text-xs"
+                    />
+                  </div>
+                </div>
+                {isDonoDetail && barbeirosAtivos.length > 1 && (
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-semibold uppercase text-ink-muted">
+                      Barbeiro
+                    </label>
+                    <Select
+                      value={remarcarBarbeiroId}
+                      onChange={setRemarcarBarbeiroId}
+                      options={barbeirosAtivos.map((b) => ({
+                        value: b.id,
+                        label: b.apelido || b.nome,
+                        dotColor: b.cor_agenda,
+                      }))}
+                    />
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModoAcao("normal")}
+                    className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface text-xs font-medium text-ink cursor-pointer"
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleRemarcar}
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                  >
+                    {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Confirmar remarcação
                   </button>
                 </div>
               </div>

@@ -7,6 +7,7 @@ import {
   roundHalfUpDecimalString,
   calcularPercentualHalfUpCentavos,
   calcularComissaoComTaxas,
+  calcularComandaHalfUp,
   centavosToDecimalString,
 } from "../src/lib/money-half-up.ts";
 import { sugerirCategoriaServico } from "../src/lib/service-categories.ts";
@@ -75,4 +76,101 @@ assert.equal(sugerirCategoriaServico("Pigmentação de barba"), "pigmentacao");
 assert.equal(sugerirCategoriaServico("Pomada matte"), "outro");
 assert.equal(sugerirCategoriaServico(""), "outro");
 
-console.log("✅ Todos os testes de money-half-up e sugerirCategoriaServico passaram!");
+// 5) Prompt 3 — Comanda editável, motivo obrigatório e regras de comissão (HALF-UP)
+// Caso 1: R$ 59,90 -> R$ 40,00 com motivo 'desconto' (50% = R$ 20,00)
+const desc40 = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 4000,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: "desconto",
+});
+assert.equal(desc40.valorTabelaCentavos, 5990);
+assert.equal(desc40.descontoCentavos, 1990);
+assert.equal(desc40.valorPagoCentavos, 4000);
+assert.equal(desc40.comissaoTotalCentavos, 2000);
+assert.equal(desc40.erroValidacao, null);
+
+// Caso 2: R$ 59,90 -> R$ 0,00 sem motivo (bloqueado!)
+const zeroSemMotivo = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 0,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: null,
+});
+assert.equal(zeroSemMotivo.exigeMotivo, true);
+assert.ok(zeroSemMotivo.erroValidacao?.includes("zerada"));
+
+// Caso 3: R$ 59,90 -> R$ 40,00 sem motivo (bloqueado!)
+const descSemMotivo = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 4000,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: null,
+});
+assert.equal(descSemMotivo.exigeMotivo, true);
+assert.ok(descSemMotivo.erroValidacao?.includes("desconto"));
+
+// Caso 4: R$ 0,00 com 'outro' sem texto livre (bloqueado!)
+const outroSemTexto = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 0,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: "outro",
+  obsComanda: " ",
+});
+assert.ok(outroSemTexto.erroValidacao?.includes("Outro"));
+
+// Caso 5: R$ 0,00 'voucher_cortesia' -> comissão R$ 0,00
+const cortesia = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 0,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: "voucher_cortesia",
+});
+assert.equal(cortesia.erroValidacao, null);
+assert.equal(cortesia.comissaoTotalCentavos, 0);
+
+// Caso 6: R$ 0,00 'vale_presente' pago -> comissão sobre valor de tabela (R$ 29,95)
+const valePresente = calcularComandaHalfUp({
+  precoServicoCentavos: 5990,
+  extrasValorCentavos: 0,
+  extrasComissaoCentavos: 0,
+  valorPagoCentavos: 0,
+  pctServico: 50,
+  pctExtra: 50,
+  motivoAjuste: "vale_presente",
+});
+assert.equal(valePresente.erroValidacao, null);
+assert.equal(valePresente.comissaoTotalCentavos, 2995);
+
+// Caso 7: Comanda com desconto e extras proporcionais (serviço 60 + extra 40 = 100, pago 80)
+const comExtras = calcularComandaHalfUp({
+  precoServicoCentavos: 6000,
+  extrasValorCentavos: 4000,
+  extrasComissaoCentavos: 1200,
+  valorPagoCentavos: 8000,
+  pctServico: 50,
+  pctExtra: 30,
+  motivoAjuste: "desconto",
+});
+// pagoServ = 4800 (50% = 2400), pagoExt = 3200 (30% = 960), total = 3360
+assert.equal(comExtras.comissaoServicoCentavos, 2400);
+assert.equal(comExtras.comissaoExtrasCentavos, 960);
+assert.equal(comExtras.comissaoTotalCentavos, 3360);
+
+console.log("✅ Todos os testes de money-half-up, sugerirCategoriaServico e calcularComandaHalfUp passaram!");

@@ -139,3 +139,119 @@ export function calcularComissaoComTaxas(params: {
     comissaoCentavos,
   };
 }
+
+export type MotivoAjusteComandaCore =
+  | "visita_clube"
+  | "cliente_modelo"
+  | "voucher_cortesia"
+  | "vale_presente"
+  | "fidelidade"
+  | "desconto"
+  | "outro";
+
+const MOTIVOS_AJUSTE_VALIDOS = new Set<string>([
+  "visita_clube",
+  "cliente_modelo",
+  "voucher_cortesia",
+  "vale_presente",
+  "fidelidade",
+  "desconto",
+  "outro",
+]);
+
+export interface CalculoComandaInput {
+  precoServicoCentavos: number;
+  extrasValorCentavos: number;
+  extrasComissaoCentavos: number;
+  valorPagoCentavos: number;
+  pctServico: number | string;
+  pctExtra: number | string;
+  motivoAjuste?: MotivoAjusteComandaCore | null;
+  obsComanda?: string | null;
+}
+
+export interface CalculoComandaOutput {
+  valorTabelaCentavos: number;
+  valorPagoCentavos: number;
+  descontoCentavos: number;
+  exigeMotivo: boolean;
+  comissaoServicoCentavos: number;
+  comissaoExtrasCentavos: number;
+  comissaoTotalCentavos: number;
+  erroValidacao: string | null;
+}
+
+/**
+ * Espelho exato em TypeScript da RPC concluir_agendamento_v2 (migration 0014).
+ * Usa BigInt / HALF-UP (nunca float) para preview e testes unitários.
+ */
+export function calcularComandaHalfUp(
+  input: CalculoComandaInput
+): CalculoComandaOutput {
+  const precoServ = Math.max(0, Math.trunc(input.precoServicoCentavos));
+  const extrasVal = Math.max(0, Math.trunc(input.extrasValorCentavos));
+  const extrasCom = Math.max(0, Math.trunc(input.extrasComissaoCentavos));
+  const valorTabela = precoServ + extrasVal;
+  const valorPago = Math.max(0, Math.trunc(input.valorPagoCentavos));
+  const desconto = Math.max(0, valorTabela - valorPago);
+  const exigeMotivo = valorPago < valorTabela;
+  const motivo = input.motivoAjuste ?? null;
+  const obs = (input.obsComanda ?? "").trim();
+
+  let erroValidacao: string | null = null;
+  if (exigeMotivo) {
+    if (!motivo || !MOTIVOS_AJUSTE_VALIDOS.has(motivo)) {
+      erroValidacao =
+        valorPago === 0
+          ? "Informe por que esta comanda está zerada."
+          : "Informe por que esta comanda está com desconto.";
+    } else if (motivo === "outro" && obs.length < 2) {
+      erroValidacao = 'Descreva o motivo nas notas quando escolher "Outro".';
+    }
+  }
+
+  let comServ = 0;
+  let comExt = 0;
+
+  if (motivo === "voucher_cortesia") {
+    comServ = 0;
+    comExt = 0;
+  } else if (motivo === "vale_presente") {
+    comServ = calcularPercentualHalfUpCentavos(precoServ, input.pctServico);
+    comExt = extrasCom;
+  } else if (valorPago === 0) {
+    comServ = 0;
+    comExt = 0;
+  } else if (valorPago < valorTabela) {
+    if (extrasVal <= 0) {
+      comServ = calcularPercentualHalfUpCentavos(valorPago, input.pctServico);
+      comExt = 0;
+    } else {
+      const pagoServBig = divRoundHalfUp(
+        BigInt(valorPago) * BigInt(precoServ),
+        BigInt(valorTabela)
+      );
+      const pagoServ = Number(pagoServBig);
+      const pagoExt = Math.max(0, valorPago - pagoServ);
+      comServ = calcularPercentualHalfUpCentavos(pagoServ, input.pctServico);
+      comExt = calcularPercentualHalfUpCentavos(pagoExt, input.pctExtra);
+    }
+  } else {
+    comServ = calcularPercentualHalfUpCentavos(
+      precoServ + (valorPago - valorTabela),
+      input.pctServico
+    );
+    comExt = extrasCom;
+  }
+
+  return {
+    valorTabelaCentavos: valorTabela,
+    valorPagoCentavos: valorPago,
+    descontoCentavos: desconto,
+    exigeMotivo,
+    comissaoServicoCentavos: comServ,
+    comissaoExtrasCentavos: comExt,
+    comissaoTotalCentavos: comServ + comExt,
+    erroValidacao,
+  };
+}

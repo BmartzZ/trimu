@@ -1,6 +1,7 @@
 import type {
   CategoriaCustoFixo,
   FormaPagamento,
+  MotivoAjusteComanda,
   OrigemCliente,
   StatusAgendamento,
 } from "@/types/database";
@@ -27,7 +28,30 @@ export const EVENTO_LABELS: Record<string, string> = {
   extra_removido: "Extra / produto removido",
   editado: "Pagamento / origem ajustados",
   reaberto: "Atendimento reaberto",
+  remarcado: "Horário remarcado",
+  nota_atualizada: "Notas da comanda atualizadas",
 };
+
+export const MOTIVOS_AJUSTE_COMANDA: {
+  value: MotivoAjusteComanda;
+  label: string;
+  hint: string;
+}[] = [
+  { value: "visita_clube", label: "Visita do Clube", hint: "Cliente assinante" },
+  { value: "cliente_modelo", label: "Cliente modelo", hint: "Foto / treinamento" },
+  { value: "voucher_cortesia", label: "Voucher de cortesia", hint: "Sem comissão" },
+  { value: "vale_presente", label: "Vale-presente", hint: "Pago · gera comissão" },
+  { value: "desconto", label: "Desconto", hint: "Comissão s/ valor pago" },
+  { value: "outro", label: "Outro", hint: "Exige texto livre" },
+];
+
+export function getMotivoAjusteLabel(
+  motivo: MotivoAjusteComanda | string | null | undefined
+): string {
+  if (!motivo) return "—";
+  if (motivo === "fidelidade") return "Fidelidade";
+  return MOTIVOS_AJUSTE_COMANDA.find((m) => m.value === motivo)?.label ?? motivo;
+}
 
 export const ORIGENS_CLIENTE: {
   value: OrigemCliente;

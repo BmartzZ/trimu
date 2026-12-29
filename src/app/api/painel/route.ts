@@ -127,6 +127,13 @@ export async function GET(request: Request) {
       porTurno: [],
       serieDiaria: [],
       origensPendentes: { total: 0, itens: [] },
+      comandasAjustadas: {
+        total_qtd: 0,
+        total_desconto_centavos: 0,
+        por_motivo: [],
+        itens: [],
+        barbeiros: [],
+      },
       retencao: { novos: 0, recorrentes: 0, sumidos_total: 0, sumidos: [] },
       rankingBarbeiros: null,
     });
@@ -140,7 +147,7 @@ export async function GET(request: Request) {
   let agsPeriodoQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
+      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .gte("inicio", startIso)
@@ -267,6 +274,13 @@ export async function GET(request: Request) {
       porTurno: [],
       serieDiaria: [],
       origensPendentes: { total: 0, itens: [] },
+      comandasAjustadas: {
+        total_qtd: 0,
+        total_desconto_centavos: 0,
+        por_motivo: [],
+        itens: [],
+        barbeiros: [],
+      },
       retencao: { novos: 0, recorrentes: 0, sumidos_total: 0, sumidos: [] },
       rankingBarbeiros: null,
     });
@@ -276,15 +290,34 @@ export async function GET(request: Request) {
   const concluidosPeriodo = agsPeriodo.filter((a) => a.status === "concluido");
   const prevConcluidos = agsPrevData ?? [];
 
-  const faturamentoServicos = concluidosPeriodo.reduce(
+  const faturamentoServicosBruto = concluidosPeriodo.reduce(
     (s, a) => s + a.preco_servico_centavos,
     0
   );
-  const faturamentoExtras = concluidosPeriodo.reduce(
+  const faturamentoExtrasBruto = concluidosPeriodo.reduce(
     (s, a) => s + (a.valor_extras_centavos ?? 0),
     0
   );
-  const faturamentoTotal = faturamentoServicos + faturamentoExtras;
+  const faturamentoTotal = concluidosPeriodo.reduce(
+    (s, a) => s + (a.valor_total_centavos ?? 0),
+    0
+  );
+  const faturamentoBrutoTotal = faturamentoServicosBruto + faturamentoExtrasBruto;
+  const faturamentoDescontosCentavos = concluidosPeriodo.reduce((s, a) => {
+    const desc = Math.round(Number(a.desconto ?? 0) * 100);
+    if (desc > 0) return s + desc;
+    const tabela = a.preco_servico_centavos + (a.valor_extras_centavos ?? 0);
+    const pago = a.valor_total_centavos ?? 0;
+    return s + Math.max(0, tabela - pago);
+  }, 0);
+  // Mantém a soma serviços + extras alinhada ao valor efetivamente pago após descontos
+  const faturamentoExtras =
+    faturamentoBrutoTotal > 0 && faturamentoTotal < faturamentoBrutoTotal
+      ? Math.round(
+          (faturamentoExtrasBruto * faturamentoTotal) / faturamentoBrutoTotal
+        )
+      : faturamentoExtrasBruto;
+  const faturamentoServicos = Math.max(0, faturamentoTotal - faturamentoExtras);
   const comissaoTotal = concluidosPeriodo.reduce(
     (s, a) => s + (a.comissao_total_centavos ?? 0),
     0
@@ -725,6 +758,71 @@ export async function GET(request: Request) {
       ? Math.round((lucroLiquidoCentavos / faturamentoTotal) * 100)
       : 0;
 
+  // Relatório de comandas zeradas / com desconto (Prompt 3)
+  const barbNomeMap = new Map(
+    barbeiros.map((b) => [b.id, b.apelido || b.nome])
+  );
+  const ajustadasItens = concluidosPeriodo
+    .filter((a) => {
+      const tabelaCent = a.preco_servico_centavos + (a.valor_extras_centavos ?? 0);
+      const pagoCent = a.valor_total_centavos ?? 0;
+      const descCent = Math.round(Number(a.desconto ?? 0) * 100);
+      return Boolean(a.motivo_ajuste) || descCent > 0 || pagoCent < tabelaCent;
+    })
+    .map((a) => {
+      const cli = Array.isArray(a.cliente) ? a.cliente[0] : a.cliente;
+      const tabelaCent = Math.max(
+        Math.round(Number(a.valor_tabela ?? 0) * 100),
+        a.preco_servico_centavos + (a.valor_extras_centavos ?? 0)
+      );
+      const pagoCent = a.valor_total_centavos ?? 0;
+      const descCent = Math.max(
+        Math.round(Number(a.desconto ?? 0) * 100),
+        Math.max(0, tabelaCent - pagoCent)
+      );
+      return {
+        id: a.id,
+        inicio: a.inicio,
+        barbeiro_id: a.barbeiro_id,
+        barbeiro_nome: barbNomeMap.get(a.barbeiro_id) ?? "—",
+        cliente_nome: (cli as { nome?: string } | null)?.nome ?? "Cliente",
+        servico_nome: a.servico_nome_snapshot,
+        motivo_ajuste: (a.motivo_ajuste as string | null) ?? "outro",
+        valor_tabela_centavos: tabelaCent,
+        valor_pago_centavos: pagoCent,
+        desconto_centavos: descCent,
+        comissao_total_centavos: a.comissao_total_centavos ?? 0,
+        obs_comanda: (a.obs_comanda as string | null) ?? null,
+      };
+    })
+    .sort((a, b) => b.inicio.localeCompare(a.inicio));
+
+  const motivoResumoMap = new Map<
+    string,
+    { qtd: number; total_desconto_centavos: number }
+  >();
+  for (const item of ajustadasItens) {
+    const cur = motivoResumoMap.get(item.motivo_ajuste) ?? {
+      qtd: 0,
+      total_desconto_centavos: 0,
+    };
+    cur.qtd += 1;
+    cur.total_desconto_centavos += item.desconto_centavos;
+    motivoResumoMap.set(item.motivo_ajuste, cur);
+  }
+  const comandasAjustadas = {
+    total_qtd: ajustadasItens.length,
+    total_desconto_centavos: ajustadasItens.reduce(
+      (s, i) => s + i.desconto_centavos,
+      0
+    ),
+    por_motivo: Array.from(motivoResumoMap.entries())
+      .map(([motivo, stats]) => ({ motivo, ...stats }))
+      .sort((a, b) => b.total_desconto_centavos - a.total_desconto_centavos),
+    itens: ajustadasItens.slice(0, 50),
+    barbeiros: barbeiros.map((b) => ({ id: b.id, nome: b.apelido || b.nome })),
+  };
+
   return NextResponse.json({
     isDono,
     inicio,
@@ -737,6 +835,7 @@ export async function GET(request: Request) {
       faturamento_total_centavos: faturamentoTotal,
       faturamento_servicos_centavos: faturamentoServicos,
       faturamento_extras_centavos: faturamentoExtras,
+      descontos_centavos: faturamentoDescontosCentavos,
       faturamento_anterior_centavos: faturamentoAnterior,
       comissao_total_centavos: comissaoTotal,
       margem_loja_centavos: Math.max(0, margemBrutaCentavos),
@@ -772,6 +871,7 @@ export async function GET(request: Request) {
     porTurno,
     serieDiaria,
     origensPendentes,
+    comandasAjustadas,
     retencao: {
       novos,
       recorrentes,

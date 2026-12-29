@@ -49,6 +49,7 @@ import {
 } from "@/lib/slots";
 import {
   buildRemarketingMsg,
+  getMotivoAjusteLabel,
   ORIGENS_SELECIONAVEIS,
 } from "@/lib/constants";
 import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
@@ -136,6 +137,30 @@ interface PainelPayload {
       barbeiro_nome: string;
       forma_pagamento: FormaPagamento;
     }[];
+  };
+  comandasAjustadas?: {
+    total_qtd: number;
+    total_desconto_centavos: number;
+    por_motivo: {
+      motivo: string;
+      qtd: number;
+      total_desconto_centavos: number;
+    }[];
+    itens: {
+      id: string;
+      inicio: string;
+      barbeiro_id: string;
+      barbeiro_nome: string;
+      cliente_nome: string;
+      servico_nome: string;
+      motivo_ajuste: string;
+      valor_tabela_centavos: number;
+      valor_pago_centavos: number;
+      desconto_centavos: number;
+      comissao_total_centavos: number;
+      obs_comanda: string | null;
+    }[];
+    barbeiros: { id: string; nome: string }[];
   };
   retencao: {
     novos: number;
@@ -370,6 +395,7 @@ export function PainelView({
   const [savingOrigemId, setSavingOrigemId] = useState<string | null>(null);
   const [origemFeedbackErr, setOrigemFeedbackErr] = useState<string | null>(null);
   const [copiedSumidoId, setCopiedSumidoId] = useState<string | null>(null);
+  const [filtroBarbAjuste, setFiltroBarbAjuste] = useState<string>("todos");
 
   useEffect(() => {
     if (isLoggingOut()) return;
@@ -2009,6 +2035,171 @@ export function PainelView({
               </div>
             </div>
           </section>
+
+          {/* 8) Comandas zeradas / com desconto (Prompt 3 — agrupadas por motivo e filtráveis por barbeiro) */}
+          {(() => {
+            const ajustadas = payload.comandasAjustadas;
+            if (!ajustadas) return null;
+            const itensFiltrados =
+              filtroBarbAjuste === "todos"
+                ? ajustadas.itens
+                : ajustadas.itens.filter(
+                    (i) => i.barbeiro_id === filtroBarbAjuste
+                  );
+            const porMotivoMap = new Map<
+              string,
+              { qtd: number; total_desconto_centavos: number }
+            >();
+            for (const item of itensFiltrados) {
+              const cur = porMotivoMap.get(item.motivo_ajuste) ?? {
+                qtd: 0,
+                total_desconto_centavos: 0,
+              };
+              cur.qtd += 1;
+              cur.total_desconto_centavos += item.desconto_centavos;
+              porMotivoMap.set(item.motivo_ajuste, cur);
+            }
+            const totalDescFiltrado = itensFiltrados.reduce(
+              (s, i) => s + i.desconto_centavos,
+              0
+            );
+            const motivosOrdenados = Array.from(porMotivoMap.entries())
+              .map(([motivo, stats]) => ({ motivo, ...stats }))
+              .sort(
+                (a, b) => b.total_desconto_centavos - a.total_desconto_centavos
+              );
+
+            return (
+              <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:p-6 space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">
+                      Comandas zeradas / com desconto
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      Resumo dos descontos concedidos no período, agrupados por motivo.
+                    </p>
+                  </div>
+                  <div className="text-left sm:text-right">
+                    <p className="text-lg font-bold tabular-nums text-ink">
+                      {formatBRL(totalDescFiltrado)}
+                    </p>
+                    <p className="text-[11px] tabular-nums text-ink-muted">
+                      {itensFiltrados.length}{" "}
+                      {itensFiltrados.length === 1 ? "comanda" : "comandas"}
+                    </p>
+                  </div>
+                </div>
+
+                {isDono && ajustadas.barbeiros.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFiltroBarbAjuste("todos")}
+                      className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
+                        filtroBarbAjuste === "todos"
+                          ? "border-accent/50 bg-accent-soft text-accent-ink"
+                          : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      Todos
+                    </button>
+                    {ajustadas.barbeiros.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setFiltroBarbAjuste(b.id)}
+                        className={`h-8 rounded-lg border px-2.5 text-xs font-medium cursor-pointer ${
+                          filtroBarbAjuste === b.id
+                            ? "border-accent/50 bg-accent-soft text-accent-ink"
+                            : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {b.nome}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {itensFiltrados.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border-subtle bg-canvas/50 py-6 text-center text-xs text-ink-muted">
+                    Nenhuma comanda zerada ou com desconto neste período.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {motivosOrdenados.map((m) => (
+                        <div
+                          key={m.motivo}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-ink">
+                              {getMotivoAjusteLabel(m.motivo)}
+                            </p>
+                            <p className="text-[11px] tabular-nums text-ink-muted">
+                              {m.qtd} {m.qtd === 1 ? "comanda" : "comandas"}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-bold tabular-nums text-warning-ink">
+                            -{formatBRL(m.total_desconto_centavos)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2">
+                      {itensFiltrados.map((item) => {
+                        const localDay = new Intl.DateTimeFormat("en-CA", {
+                          timeZone,
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                        }).format(new Date(item.inicio));
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-canvas/45 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-ink">
+                                  {item.cliente_nome}
+                                </span>
+                                <span className="rounded-full border border-warning-border bg-warning-bg px-2 py-[1px] text-[10px] font-semibold text-warning-ink">
+                                  {getMotivoAjusteLabel(item.motivo_ajuste)}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-ink-muted">
+                                {formatDateShortPt(localDay, timeZone)} ·{" "}
+                                {item.servico_nome} · {item.barbeiro_nome}
+                              </p>
+                              {item.obs_comanda && (
+                                <p className="truncate text-[11px] italic text-ink-muted/90">
+                                  “{item.obs_comanda}”
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-0.5">
+                              <span className="text-[11px] tabular-nums text-ink-muted">
+                                {formatBRL(item.valor_tabela_centavos)} →{" "}
+                                <strong className="text-ink">
+                                  {formatBRL(item.valor_pago_centavos)}
+                                </strong>
+                              </span>
+                              <span className="font-bold tabular-nums text-warning-ink">
+                                -{formatBRL(item.desconto_centavos)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </section>
+            );
+          })()}
         </div>
       ) : null}
     </div>
