@@ -7,6 +7,7 @@ import { addDaysToDateStr, getTodayDateStr } from "@/lib/slots";
 import { PublicBookingFlow } from "@/components/publico/PublicBookingFlow";
 import { parseOrigemParam } from "@/lib/constants";
 import type { Barbearia } from "@/types/database";
+import type { VinculoBarbeiroServico } from "@/lib/scheduling-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -103,10 +104,10 @@ export default async function PublicBarbeariaPage({
     notFound();
   }
 
-  const [{ data: servicos }, { data: barbeiros }] = await Promise.all([
+  const [{ data: servicos }, { data: barbeiros }, vinculosRes] = await Promise.all([
     admin
       .from("servicos")
-      .select("id, nome, descricao, duracao_min, preco_centavos")
+      .select("id, nome, descricao, duracao_min, preco_centavos, categoria_padrao")
       .eq("barbearia_id", barbearia.id)
       .eq("tipo", "servico")
       .eq("ativo", true)
@@ -119,7 +120,15 @@ export default async function PublicBarbeariaPage({
       .eq("ativo", true)
       .eq("aceita_agendamento_online", true)
       .order("ordem", { ascending: true }),
+    admin
+      .from("barbeiro_servicos")
+      .select("barbeiro_id, servico_id, habilitado, duracao_min_custom")
+      .eq("barbearia_id", barbearia.id),
   ]);
+
+  const barbeiroServicos = (
+    vinculosRes.error ? [] : (vinculosRes.data ?? [])
+  ) as VinculoBarbeiroServico[];
 
   const todayStr = getTodayDateStr(barbearia.fuso_horario);
   const maxDays = Math.min(Math.max(barbearia.antecedencia_maxima_dias, 1), 60);
@@ -142,6 +151,7 @@ export default async function PublicBarbeariaPage({
       barbearia={barbearia}
       servicos={servicos ?? []}
       barbeiros={barbeiros ?? []}
+      barbeiroServicos={barbeiroServicos}
       dateOptions={dateOptions}
       origemInicial={origemInicial}
     />

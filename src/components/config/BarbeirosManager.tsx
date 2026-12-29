@@ -10,6 +10,7 @@ import { centavosToInput, formatBRL, formatPct, parseBRLToCentavos } from "@/lib
 import { formatPhoneBR } from "@/lib/phone";
 import { Switch } from "@/components/ui/Switch";
 import { DesligarBarbeiroModal } from "@/components/config/DesligarBarbeiroModal";
+import { BarbeirosRodizioCard } from "@/components/config/BarbeirosRodizioCard";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { Barbeiro } from "@/types/database";
 
@@ -579,6 +580,9 @@ export function BarbeirosManager({
           ))}
         </div>
       )}
+
+      {/* B8, C2, C3: Serviços, Duração por Barbeiro e Rodízio Justo */}
+      <BarbeirosRodizioCard />
 
       {/* Modal */}
       {modalOpen && (

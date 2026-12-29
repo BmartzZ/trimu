@@ -72,6 +72,8 @@ export async function GET(request: Request) {
         bloqueios: [],
         excecoesCalendario: [],
         agendamentos: [],
+        faltasPorCliente: {},
+        limiteFaltasAlerta: 2,
       });
     }
     barbeiroIdsFiltro = [ctx.barbeiro.id];
@@ -120,6 +122,7 @@ export async function GET(request: Request) {
     { data: bloqueios },
     { data: agendamentos },
     { data: excecoesCalendario },
+    { data: cfgRow },
   ] = await Promise.all([
     barbQuery,
     supabase
@@ -148,6 +151,11 @@ export async function GET(request: Request) {
       .eq("barbearia_id", ctx.barbearia.id)
       .gte("data", startDate)
       .lte("data", endDate),
+    supabase
+      .from("configuracoes_barbearia")
+      .select("limite_faltas_alerta")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .maybeSingle<{ limite_faltas_alerta: number }>(),
   ]);
 
   const bloqueiosFiltrados = ((bloqueios ?? []) as BloqueioAgenda[]).filter((bl) => {
@@ -162,6 +170,26 @@ export async function GET(request: Request) {
       cliente: cli ?? null,
     };
   });
+
+  // C8: Contagem de faltas nos últimos 90 dias para destacar alerta nos cards da agenda
+  const limiteFaltasAlerta = Number(cfgRow?.limite_faltas_alerta ?? 2);
+  const faltasPorCliente: Record<string, number> = {};
+  const clienteIds = Array.from(
+    new Set(normalizedAgs.map((a) => a.cliente_id).filter(Boolean))
+  );
+  if (clienteIds.length > 0 && limiteFaltasAlerta > 0) {
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const { data: faltasData } = await supabase
+      .from("agendamentos")
+      .select("cliente_id")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .eq("status", "falta")
+      .in("cliente_id", clienteIds)
+      .gte("inicio", ninetyDaysAgo);
+    for (const f of (faltasData ?? []) as { cliente_id: string }[]) {
+      faltasPorCliente[f.cliente_id] = (faltasPorCliente[f.cliente_id] ?? 0) + 1;
+    }
+  }
 
   // #9: Exibe barbeiros ativos + inativos que tenham atendimento no período consultado
   const idsComAtendimento = new Set(normalizedAgs.map((a) => a.barbeiro_id));
@@ -183,5 +211,7 @@ export async function GET(request: Request) {
     bloqueios: bloqueiosFiltrados,
     excecoesCalendario: (excecoesCalendario ?? []) as ExcecaoCalendario[],
     agendamentos: normalizedAgs,
+    faltasPorCliente,
+    limiteFaltasAlerta,
   });
 }

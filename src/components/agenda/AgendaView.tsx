@@ -61,6 +61,8 @@ interface AgendaPayload {
   bloqueios: BloqueioAgenda[];
   excecoesCalendario?: ExcecaoCalendario[];
   agendamentos: AgendamentoItem[];
+  faltasPorCliente?: Record<string, number>;
+  limiteFaltasAlerta?: number;
 }
 
 export function AgendaView({
@@ -455,9 +457,21 @@ export function AgendaView({
                           {ini}
                         </span>
                         <div className="min-w-0 leading-tight">
-                          <p className="truncate text-sm font-semibold">
-                            {ag.cliente?.nome ?? "Cliente"}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold">
+                              {ag.cliente?.nome ?? "Cliente"}
+                            </p>
+                            {(payload?.limiteFaltasAlerta ?? 2) > 0 &&
+                              (payload?.faltasPorCliente?.[ag.cliente_id] ?? 0) >=
+                                (payload?.limiteFaltasAlerta ?? 2) && (
+                                <span
+                                  title="Cliente atingiu o limite de faltas nos últimos 90 dias"
+                                  className="rounded border border-danger-border bg-danger-bg px-1.5 py-[1px] text-[9px] font-bold text-danger-ink"
+                                >
+                                  {payload?.faltasPorCliente?.[ag.cliente_id]} faltas
+                                </span>
+                              )}
+                          </div>
                           <p className="truncate text-[11px] opacity-75">
                             {ag.servico_nome_snapshot}
                           </p>

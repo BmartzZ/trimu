@@ -15,6 +15,13 @@ import {
   getTodayDateStr,
   getUtcRangeForLocalDate,
 } from "@/lib/slots";
+import {
+  barbeiroHabilitadoParaServicos,
+  calcularResumoMultiServicos,
+  ordenarCandidatosRodizio,
+  type ServicoBasico,
+  type VinculoBarbeiroServico,
+} from "@/lib/scheduling-rules";
 import type {
   Barbearia,
   ExcecaoCalendario,
@@ -23,25 +30,30 @@ import type {
   StatusAgendamento,
 } from "@/types/database";
 
-const agendarSchema = z.object({
-  servicoId: z.string().uuid("Selecione um serviço válido."),
-  barbeiroId: z.string().min(1, "Selecione um profissional."),
-  data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
-  inicioIso: z.string().datetime({ message: "Horário inválido." }),
-  nome: z.string().trim().min(2, "Informe seu nome."),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Informe um e-mail válido.")
-    .optional()
-    .or(z.literal("")),
-  telefone: z.string().trim().min(10, "Informe um WhatsApp válido com DDD."),
-  origem: z
-    .enum(["instagram", "google", "ads", "porta", "indicacao", "nao_informada"])
-    .default("nao_informada"),
-  observacoes: z.string().trim().max(240).optional(),
-});
+const agendarSchema = z
+  .object({
+    servicoId: z.string().uuid().optional(),
+    servicoIds: z.array(z.string().uuid()).min(1).max(10).optional(),
+    barbeiroId: z.string().min(1, "Selecione um profissional."),
+    data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
+    inicioIso: z.string().datetime({ message: "Horário inválido." }),
+    nome: z.string().trim().min(2, "Informe seu nome."),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Informe um e-mail válido.")
+      .optional()
+      .or(z.literal("")),
+    telefone: z.string().trim().min(10, "Informe um WhatsApp válido com DDD."),
+    origem: z
+      .enum(["instagram", "google", "ads", "porta", "indicacao", "nao_informada"])
+      .default("nao_informada"),
+    observacoes: z.string().trim().max(240).optional(),
+  })
+  .refine((d) => Boolean(d.servicoIds?.length || d.servicoId), {
+    message: "Selecione pelo menos um serviço.",
+  });
 
 export async function POST(
   request: Request,
@@ -76,6 +88,9 @@ export async function POST(
   }
 
   const d = parsed.data;
+  const servicoIds = Array.from(
+    new Set(d.servicoIds && d.servicoIds.length > 0 ? d.servicoIds : [d.servicoId!])
+  );
   const phoneNorm = normalizePhoneBR(d.telefone);
   if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
     return NextResponse.json(
@@ -105,24 +120,27 @@ export async function POST(
     );
   }
 
-  const { data: servico } = await admin
+  const { data: servicosData } = await admin
     .from("servicos")
-    .select("id, duracao_min")
-    .eq("id", d.servicoId)
+    .select("id, nome, duracao_min, preco_centavos")
+    .in("id", servicoIds)
     .eq("barbearia_id", barbearia.id)
     .eq("tipo", "servico")
     .eq("ativo", true)
-    .eq("disponivel_online", true)
-    .maybeSingle<{ id: string; duracao_min: number }>();
+    .eq("disponivel_online", true);
 
-  if (!servico) {
+  const servicosRaw = (servicosData ?? []) as ServicoBasico[];
+  if (servicosRaw.length !== servicoIds.length) {
     return NextResponse.json({ error: "Serviço indisponível." }, { status: 404 });
   }
+  const servicosOrdenados = servicoIds
+    .map((id) => servicosRaw.find((s) => s.id === id)!)
+    .filter(Boolean);
 
-  // Resolve qual barbeiro vai atender (suporta "qualquer" com balanceamento)
+  // Resolve qual barbeiro vai atender (suporta "qualquer" com rodízio justo C3)
   let barbQuery = admin
     .from("barbeiros")
-    .select("id")
+    .select("id, ordem, ordem_fila_rodizio, ultima_atribuicao_rodizio_em")
     .eq("barbearia_id", barbearia.id)
     .eq("ativo", true)
     .eq("aceita_agendamento_online", true)
@@ -132,11 +150,58 @@ export async function POST(
     barbQuery = barbQuery.eq("id", d.barbeiroId);
   }
 
-  const { data: barbeirosData } = await barbQuery;
-  const candidateIds = (barbeirosData ?? []).map((b) => b.id);
+  let barbeirosRows: {
+    id: string;
+    ordem: number;
+    ordem_fila_rodizio?: number;
+    ultima_atribuicao_rodizio_em?: string | null;
+  }[] = [];
+  const barbeirosRes = await barbQuery;
+  if (
+    barbeirosRes.error &&
+    (barbeirosRes.error.message ?? "").includes("ordem_fila_rodizio")
+  ) {
+    let fb = admin
+      .from("barbeiros")
+      .select("id, ordem")
+      .eq("barbearia_id", barbearia.id)
+      .eq("ativo", true)
+      .eq("aceita_agendamento_online", true)
+      .order("ordem", { ascending: true });
+    if (d.barbeiroId !== "qualquer") fb = fb.eq("id", d.barbeiroId);
+    const fbRes = await fb;
+    barbeirosRows = (fbRes.data ?? []) as typeof barbeirosRows;
+  } else {
+    barbeirosRows = (barbeirosRes.data ?? []) as typeof barbeirosRows;
+  }
+
+  const [vinculosRes, cfgRes] = await Promise.all([
+    admin
+      .from("barbeiro_servicos")
+      .select("barbeiro_id, servico_id, habilitado, duracao_min_custom")
+      .eq("barbearia_id", barbearia.id),
+    admin
+      .from("configuracoes_barbearia")
+      .select("modo_rodizio")
+      .eq("barbearia_id", barbearia.id)
+      .maybeSingle(),
+  ]);
+
+  const vinculos = (vinculosRes.error ? [] : (vinculosRes.data ?? [])) as VinculoBarbeiroServico[];
+  const modoRodizio: "menos_atendimentos" | "fila_ordem" =
+    (cfgRes.data as { modo_rodizio?: string } | null)?.modo_rodizio === "fila_ordem"
+      ? "fila_ordem"
+      : "menos_atendimentos";
+
+  // C2: Apenas barbeiros habilitados para TODOS os serviços escolhidos
+  const candidateRows = barbeirosRows.filter((b) =>
+    barbeiroHabilitadoParaServicos(b.id, servicoIds, vinculos)
+  );
+  const candidateIds = candidateRows.map((b) => b.id);
+
   if (candidateIds.length === 0) {
     return NextResponse.json(
-      { error: "Nenhum profissional disponível." },
+      { error: "Nenhum profissional disponível para os serviços escolhidos." },
       { status: 404 }
     );
   }
@@ -184,7 +249,13 @@ export async function POST(
     ((horBarbs ?? []) as HorarioBarbeiro[]).map((h) => [h.barbeiro_id, h])
   );
   const loadMap = new Map<string, number>();
-  for (const id of candidateIds) loadMap.set(id, 0);
+  const ordemFilaMap = new Map<string, number>();
+  const ultimaAtribMap = new Map<string, string | null>();
+  for (const b of candidateRows) {
+    loadMap.set(b.id, 0);
+    ordemFilaMap.set(b.id, b.ordem_fila_rodizio ?? b.ordem ?? 0);
+    ultimaAtribMap.set(b.id, b.ultima_atribuicao_rodizio_em ?? null);
+  }
   for (const a of (ags ?? []) as { barbeiro_id: string }[]) {
     loadMap.set(a.barbeiro_id, (loadMap.get(a.barbeiro_id) ?? 0) + 1);
   }
@@ -215,11 +286,18 @@ export async function POST(
       excecao: excecaoDia ?? null,
     });
 
+    // B8 + C6: valida slot usando a soma real das durações (com overrides por barbeiro)
+    const resumo = calcularResumoMultiServicos({
+      servicos: servicosOrdenados,
+      barbeiroId: id,
+      vinculos,
+    });
+
     const slots = computeAvailableSlotsForBarber({
       dateStr: d.data,
       timeZone: barbearia.fuso_horario,
       intervaloGradeMin: barbearia.intervalo_grade_min,
-      duracaoServicoMin: servico.duracao_min,
+      duracaoServicoMin: resumo.duracaoTotalMin,
       antecedenciaMinimaMin: barbearia.antecedencia_minima_min,
       enforceMinLeadTime: true,
       windows,
@@ -238,22 +316,35 @@ export async function POST(
     );
   }
 
-  // Escolhe o barbeiro com menos agendamentos no dia
-  freeCandidates.sort((a, b) => (loadMap.get(a) ?? 0) - (loadMap.get(b) ?? 0));
+  // C3: Ordena candidatos conforme modo_rodizio configurado
+  const orderedCandidates = ordenarCandidatosRodizio({
+    candidateIds: freeCandidates,
+    modoRodizio,
+    loadMap,
+    ordemFilaMap,
+    ultimaAtribuicaoMap: ultimaAtribMap,
+  });
 
   const { raw: cancelToken, hash: cancelTokenHash } = generateCancelToken();
 
   let rpcResult: Record<string, unknown> | null = null;
+  let chosenBarbeiroId: string | null = null;
   let lastErrorMsg = "";
 
-  // Tenta criar no primeiro candidato livre; se der colisão simultânea (23P01), tenta o próximo!
-  for (const chosenId of freeCandidates) {
+  // Tenta criar no primeiro candidato livre; S9 100% rígida (nunca sobreposto_permitido=true!)
+  for (const chosenId of orderedCandidates) {
+    const resumo = calcularResumoMultiServicos({
+      servicos: servicosOrdenados,
+      barbeiroId: chosenId,
+      vinculos,
+    });
+
     const { data: resData, error: rpcError } = await admin.rpc(
       "criar_agendamento_publico",
       {
         p_barbearia_id: barbearia.id,
         p_barbeiro_id: chosenId,
-        p_servico_id: servico.id,
+        p_servico_id: servicosOrdenados[0].id,
         p_inicio: new Date(targetMs).toISOString(),
         p_cliente_nome: d.nome,
         p_cliente_telefone_raw: d.telefone,
@@ -266,7 +357,50 @@ export async function POST(
     );
 
     if (!rpcError && resData) {
-      rpcResult = resData as Record<string, unknown>;
+      const created = resData as Record<string, unknown>;
+      const agId = String(created.id);
+      const novoFimIso = new Date(targetMs + resumo.duracaoTotalMin * 60_000).toISOString();
+
+      // C6 + B8: Ajusta nome combinado, preço total, duração total e fim se houver múltiplos serviços ou override
+      const precisaAtualizar =
+        servicosOrdenados.length > 1 ||
+        resumo.duracaoTotalMin !== servicosOrdenados[0].duracao_min;
+
+      if (precisaAtualizar) {
+        const { error: updErr } = await admin
+          .from("agendamentos")
+          .update({
+            servico_nome_snapshot: resumo.nomeCombinado,
+            preco_servico_centavos: resumo.precoTotalCentavos,
+            valor_total_centavos: resumo.precoTotalCentavos,
+            duracao_min: resumo.duracaoTotalMin,
+            fim: novoFimIso,
+            servicos_ids_json: servicoIds,
+          })
+          .eq("id", agId)
+          .eq("barbearia_id", barbearia.id);
+
+        if (updErr) {
+          const msg = updErr.message ?? "";
+          if (msg.includes("sem_conflito_horario_barbeiro") || updErr.code === "23P01") {
+            // Rollback seguro se extensão multi-serviço colidir
+            await admin
+              .from("agendamentos")
+              .delete()
+              .eq("id", agId)
+              .eq("barbearia_id", barbearia.id);
+            lastErrorMsg = "HORARIO_OCUPADO";
+            continue;
+          }
+        } else {
+          created.servico_nome = resumo.nomeCombinado;
+          created.preco_servico_centavos = resumo.precoTotalCentavos;
+          created.duracao_min = resumo.duracaoTotalMin;
+        }
+      }
+
+      rpcResult = created;
+      chosenBarbeiroId = chosenId;
       break;
     }
 
@@ -276,7 +410,7 @@ export async function POST(
     }
   }
 
-  if (!rpcResult) {
+  if (!rpcResult || !chosenBarbeiroId) {
     if (lastErrorMsg.includes("HORARIO_OCUPADO")) {
       return NextResponse.json(
         { error: "Este horário acabou de ser ocupado. Escolha outro horário." },
@@ -292,19 +426,19 @@ export async function POST(
         { status: 429 }
       );
     }
-    if (lastErrorMsg.includes("criar_agendamento_publico")) {
-      return NextResponse.json(
-        {
-          error:
-            "Execute a migration 0005_cliente_email.sql no SQL Editor do Supabase.",
-        },
-        { status: 500 }
-      );
-    }
     return NextResponse.json(
       { error: "Não foi possível confirmar seu agendamento. Tente novamente." },
       { status: 500 }
     );
+  }
+
+  // C3: Registra última atribuição para o rodízio justo quando "Qualquer disponível" foi escolhido
+  if (d.barbeiroId === "qualquer") {
+    await admin
+      .from("barbeiros")
+      .update({ ultima_atribuicao_rodizio_em: new Date().toISOString() })
+      .eq("id", chosenBarbeiroId)
+      .eq("barbearia_id", barbearia.id);
   }
 
   const appUrl = getAppUrlFromRequest(request);

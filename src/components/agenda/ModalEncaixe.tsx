@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Search, UserCheck, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, Loader2, Search, UserCheck, X } from "lucide-react";
 import { formatBRL } from "@/lib/money";
 import { formatPhoneBR } from "@/lib/phone";
 import { ORIGENS_SELECIONAVEIS } from "@/lib/constants";
@@ -53,7 +53,10 @@ export function ModalEncaixe({
   horariosBarbeiros?: HorarioBarbeiro[];
 }) {
   const [barbeiroId, setBarbeiroId] = useState(defaultBarbeiroId);
-  const [servicoId, setServicoId] = useState(servicos[0]?.id ?? "");
+  // C6: Múltiplos serviços no mesmo encaixe
+  const [selectedServicoIds, setSelectedServicoIds] = useState<string[]>(
+    servicos[0]?.id ? [servicos[0].id] : []
+  );
   const [data, setData] = useState(defaultData);
   const [hora, setHora] = useState(defaultHora);
 
@@ -71,13 +74,34 @@ export function ModalEncaixe({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // B8: Confirmação explícita para encaixe sobreposto (somente dono)
+  const [confirmSobrepor, setConfirmSobrepor] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const draftKey = "modal-encaixe";
 
   useEscapeKey(open, onClose);
 
-  // Restaura rascunho se o usuário reabrir após sessão expirada
+  const resumoServicos = useMemo(() => {
+    const escolhidos = servicos.filter((s) => selectedServicoIds.includes(s.id));
+    return {
+      preco: escolhidos.reduce((sum, s) => sum + s.preco_centavos, 0),
+      duracao: escolhidos.reduce((sum, s) => sum + s.duracao_min, 0),
+      qtd: escolhidos.length,
+    };
+  }, [servicos, selectedServicoIds]);
+
+  function toggleServicoId(id: string) {
+    setConfirmSobrepor(false);
+    setSelectedServicoIds((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((x) => x !== id)
+          : prev
+        : [...prev, id]
+    );
+  }
+
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
@@ -97,7 +121,7 @@ export function ModalEncaixe({
         setNovoNome(saved.novoNome);
         setNovoTelefone(saved.novoTelefone);
         if (saved.servicoId && servicos.some((s) => s.id === saved.servicoId)) {
-          setServicoId(saved.servicoId);
+          setSelectedServicoIds([saved.servicoId]);
         }
         if (saved.origem) setOrigem(saved.origem);
         setObservacoes(saved.observacoes);
@@ -114,14 +138,14 @@ export function ModalEncaixe({
         saveDraft(draftKey, {
           novoNome,
           novoTelefone,
-          servicoId,
+          servicoId: selectedServicoIds[0] ?? "",
           origem,
           observacoes,
         });
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [open, clienteSelecionado, novoNome, novoTelefone, servicoId, origem, observacoes]);
+  }, [open, clienteSelecionado, novoNome, novoTelefone, selectedServicoIds, origem, observacoes]);
 
   useEffect(() => {
     if (!open || clienteSelecionado || busca.trim().length < 2) {
@@ -153,8 +177,7 @@ export function ModalEncaixe({
 
   if (!open) return null;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function enviar(permitirSobreposto: boolean) {
     setSaving(true);
     setError(null);
 
@@ -164,7 +187,7 @@ export function ModalEncaixe({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           barbeiroId,
-          servicoId,
+          servicoIds: selectedServicoIds,
           data,
           hora,
           clienteId: clienteSelecionado?.id ?? null,
@@ -172,6 +195,7 @@ export function ModalEncaixe({
           clienteTelefone:
             clienteSelecionado || semContato ? null : novoTelefone,
           semContato: clienteSelecionado ? false : semContato,
+          permitirSobreposto,
           origemCliente: origem,
           observacoes: observacoes || null,
         }),
@@ -183,11 +207,15 @@ export function ModalEncaixe({
       }
       const json = await res.json();
       if (!res.ok) {
+        if (res.status === 409 && json.code === "HORARIO_OCUPADO" && json.podeSobrepor) {
+          setConfirmSobrepor(true);
+        }
         setError(json.error ?? "Não foi possível criar o encaixe.");
         return;
       }
       clearDraft(draftKey);
       setDraftRestored(false);
+      setConfirmSobrepor(false);
       onSaved();
       onClose();
     } catch (err) {
@@ -195,6 +223,11 @@ export function ModalEncaixe({
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void enviar(false);
   }
 
   return (
@@ -244,11 +277,45 @@ export function ModalEncaixe({
               </button>
             </div>
           )}
-          {error && (
+
+          {confirmSobrepor ? (
+            <div className="space-y-3 rounded-xl border border-warning-border bg-warning-bg/85 p-3.5 text-warning-ink">
+              <div className="flex items-start gap-2 text-xs">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-bold">Confirmar encaixe sobreposto?</p>
+                  <p className="mt-0.5">
+                    Já existe um atendimento nesse horário. Ao confirmar, o encaixe ficará salvo na agenda interna e registrado na auditoria.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmSobrepor(false);
+                    setError(null);
+                  }}
+                  className="h-9 flex-1 rounded-lg border border-warning-border bg-surface text-xs font-semibold text-ink cursor-pointer"
+                >
+                  Trocar horário
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void enviar(true)}
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-warning-ink text-xs font-bold text-white hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Confirmar sobreposto
+                </button>
+              </div>
+            </div>
+          ) : error ? (
             <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-ink">
               {error}
             </div>
-          )}
+          ) : null}
 
           {/* Busca rápida de cliente */}
           {clienteSelecionado ? (
@@ -373,47 +440,86 @@ export function ModalEncaixe({
             </div>
           )}
 
-          {/* Serviço e Barbeiro */}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-ink">Serviço</label>
-              <Select
-                value={servicoId}
-                onChange={setServicoId}
-                options={servicos.map((s) => ({
-                  value: s.id,
-                  label: s.nome,
-                  subtitle: `${formatBRL(s.preco_centavos)} · ${s.duracao_min} min`,
-                }))}
-              />
+          {/* Serviços (C6: seleção múltipla) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-medium text-ink">
+                Serviço(s)
+              </label>
+              <span className="text-xs font-semibold tabular-nums text-accent-ink">
+                {resumoServicos.duracao} min · {formatBRL(resumoServicos.preco)}
+              </span>
             </div>
+            <div className="max-h-36 overflow-y-auto rounded-xl border border-border-subtle bg-canvas/40 divide-y divide-border-subtle">
+              {servicos.map((s) => {
+                const checked = selectedServicoIds.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => toggleServicoId(s.id)}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition cursor-pointer ${
+                      checked ? "bg-accent-soft/50 text-ink" : "hover:bg-surface-muted text-ink-muted"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                          checked
+                            ? "border-accent bg-accent text-on-accent"
+                            : "border-border-strong bg-input"
+                        }`}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                      <span className="truncate font-medium">{s.nome}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums opacity-85">
+                      {s.duracao_min}m · {formatBRL(s.preco_centavos)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-ink">Barbeiro</label>
-              <Select
-                disabled={!isDono}
-                value={barbeiroId}
-                onChange={setBarbeiroId}
-                options={barbeiros.map((b) => ({
-                  value: b.id,
-                  label: b.apelido || b.nome,
-                  dotColor: b.cor_agenda,
-                }))}
-              />
-            </div>
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-ink">Barbeiro</label>
+            <Select
+              disabled={!isDono}
+              value={barbeiroId}
+              onChange={(val) => {
+                setConfirmSobrepor(false);
+                setBarbeiroId(val);
+              }}
+              options={barbeiros.map((b) => ({
+                value: b.id,
+                label: b.apelido || b.nome,
+                dotColor: b.cor_agenda,
+              }))}
+            />
           </div>
 
           {/* Data e hora */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-ink">Data</label>
-              <DatePicker value={data} onChange={setData} />
+              <DatePicker
+                value={data}
+                onChange={(val) => {
+                  setConfirmSobrepor(false);
+                  setData(val);
+                }}
+              />
             </div>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-ink">Horário</label>
               <TimePicker
                 value={hora}
-                onChange={setHora}
+                onChange={(val) => {
+                  setConfirmSobrepor(false);
+                  setHora(val);
+                }}
                 minuteStep={5}
                 className="w-full h-11 rounded-xl px-3.5"
               />
@@ -432,7 +538,7 @@ export function ModalEncaixe({
             const as = hhmmToMinutes(almIni);
             const ae = hhmmToMinutes(almFim);
             const hs = hhmmToMinutes(hora);
-            const dur = servicos.find((s) => s.id === servicoId)?.duracao_min ?? 30;
+            const dur = resumoServicos.duracao || 30;
             if (as === null || ae === null || hs === null) return null;
             const he = hs + dur;
             if (hs >= ae || he <= as) return null;
@@ -500,7 +606,7 @@ export function ModalEncaixe({
             </button>
             <button
               type="submit"
-              disabled={saving || servicos.length === 0 || barbeiros.length === 0}
+              disabled={saving || selectedServicoIds.length === 0 || barbeiros.length === 0}
               className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}

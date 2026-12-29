@@ -22,10 +22,28 @@ import { formatBRL } from "@/lib/money";
 import { buildWhatsAppUrl, formatPhoneBR } from "@/lib/phone";
 import { getInitials } from "@/lib/dates";
 import { ORIGENS_SELECIONAVEIS } from "@/lib/constants";
+import {
+  barbeiroHabilitadoParaServicos,
+  resolverDuracaoServicoBarbeiro,
+  type VinculoBarbeiroServico,
+} from "@/lib/scheduling-rules";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
 import type { OrigemCliente } from "@/types/database";
+
+const CATEGORIA_LABELS: Record<string, string> = {
+  corte: "Cortes",
+  barba: "Barba",
+  corte_barba: "Combos (Corte + Barba)",
+  sobrancelha: "Sobrancelha",
+  acabamento: "Acabamento / Pezinho",
+  hidratacao: "Tratamentos e Hidratação",
+  limpeza_pele: "Limpeza de Pele",
+  coloracao: "Coloração",
+  pigmentacao: "Pigmentação",
+  outro: "Outros serviços",
+};
 
 interface PublicBarbearia {
   id: string;
@@ -45,6 +63,7 @@ interface PublicServico {
   descricao: string | null;
   duracao_min: number;
   preco_centavos: number;
+  categoria_padrao?: string | null;
 }
 
 interface PublicBarbeiro {
@@ -88,23 +107,29 @@ export function PublicBookingFlow({
   barbearia,
   servicos,
   barbeiros,
+  barbeiroServicos = [],
   dateOptions,
   origemInicial = null,
 }: {
   barbearia: PublicBarbearia;
   servicos: PublicServico[];
   barbeiros: PublicBarbeiro[];
+  barbeiroServicos?: VinculoBarbeiroServico[];
   dateOptions: DateOption[];
   origemInicial?: OrigemCliente | null;
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-  const [servico, setServico] = useState<PublicServico | null>(null);
+  // C6: múltiplos serviços no mesmo horário
+  const [selectedServicos, setSelectedServicos] = useState<PublicServico[]>([]);
   const [barbeiroId, setBarbeiroId] = useState<string>("qualquer");
   const [data, setData] = useState<string>(dateOptions[0]?.value ?? "");
   const [slots, setSlots] = useState<SlotItem[]>([]);
+  const [closedDates, setClosedDates] = useState<string[]>([]);
+  const [nextAvailableDate, setNextAvailableDate] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotError, setSlotError] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotItem | null>(null);
+  const [autoFoundOnce, setAutoFoundOnce] = useState(false);
 
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -118,6 +143,56 @@ export function PublicBookingFlow({
   const [confirmation, setConfirmation] = useState<ConfirmationData | null>(null);
   const dateStripRef = useRef<HTMLDivElement | null>(null);
 
+  const selectedServicoIds = useMemo(
+    () => selectedServicos.map((s) => s.id),
+    [selectedServicos]
+  );
+
+  const resumoServicos = useMemo(() => {
+    const preco = selectedServicos.reduce((sum, s) => sum + s.preco_centavos, 0);
+    const duracao = selectedServicos.reduce((sum, s) => {
+      if (barbeiroId !== "qualquer") {
+        return (
+          sum +
+          resolverDuracaoServicoBarbeiro(
+            s.duracao_min,
+            barbeiroId,
+            s.id,
+            barbeiroServicos
+          )
+        );
+      }
+      return sum + s.duracao_min;
+    }, 0);
+    const nomeCombinado = selectedServicos.map((s) => s.nome).join(" + ");
+    return { preco, duracao, nomeCombinado };
+  }, [selectedServicos, barbeiroId, barbeiroServicos]);
+
+  // C12: Agrupa serviços por categoria_padrao
+  const servicosAgrupados = useMemo(() => {
+    const map = new Map<string, PublicServico[]>();
+    for (const s of servicos) {
+      const cat = s.categoria_padrao || "outro";
+      const list = map.get(cat) ?? [];
+      list.push(s);
+      map.set(cat, list);
+    }
+    const order = Object.keys(CATEGORIA_LABELS);
+    return Array.from(map.entries()).sort(
+      (a, b) =>
+        (order.indexOf(a[0]) === -1 ? 99 : order.indexOf(a[0])) -
+        (order.indexOf(b[0]) === -1 ? 99 : order.indexOf(b[0]))
+    );
+  }, [servicos]);
+
+  // C2: Barbeiros habilitados para TODOS os serviços selecionados
+  const barbeirosDisponiveis = useMemo(() => {
+    if (selectedServicoIds.length === 0) return barbeiros;
+    return barbeiros.filter((b) =>
+      barbeiroHabilitadoParaServicos(b.id, selectedServicoIds, barbeiroServicos)
+    );
+  }, [barbeiros, selectedServicoIds, barbeiroServicos]);
+
   useEffect(() => {
     if (step === 5) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -128,12 +203,28 @@ export function PublicBookingFlow({
     dateStripRef.current?.scrollBy({ left: dir * 240, behavior: "smooth" });
   }
 
+  function toggleServico(s: PublicServico) {
+    setSelectedServicos((prev) =>
+      prev.some((x) => x.id === s.id)
+        ? prev.filter((x) => x.id !== s.id)
+        : [...prev, s]
+    );
+  }
+
+  // C7: Ao entrar no passo 3 pela primeira vez, busca automaticamente o 1º dia livre
   useEffect(() => {
-    if (step !== 3 || !servico || !data) return;
+    if (step !== 3 || selectedServicoIds.length === 0) return;
     const controller = new AbortController();
 
+    const useFindFirst = !autoFoundOnce;
+    const qs = new URLSearchParams({
+      servicoIds: selectedServicoIds.join(","),
+      barbeiroId,
+      ...(useFindFirst ? { findFirst: "1" } : { data }),
+    });
+
     fetch(
-      `/api/public/${encodeURIComponent(barbearia.slug)}/disponibilidade?servicoId=${encodeURIComponent(servico.id)}&barbeiroId=${encodeURIComponent(barbeiroId)}&data=${encodeURIComponent(data)}`,
+      `/api/public/${encodeURIComponent(barbearia.slug)}/disponibilidade?${qs.toString()}`,
       { signal: controller.signal }
     )
       .then(async (res) => {
@@ -142,7 +233,18 @@ export function PublicBookingFlow({
         return json;
       })
       .then((json) => {
-        setSlots((json.slots ?? []) as SlotItem[]);
+        setClosedDates((json.closedDates ?? []) as string[]);
+        if (useFindFirst) {
+          setAutoFoundOnce(true);
+          if (json.firstAvailableDate) {
+            setData(String(json.firstAvailableDate));
+          }
+          setSlots((json.slots ?? []) as SlotItem[]);
+          setNextAvailableDate(null);
+        } else {
+          setSlots((json.slots ?? []) as SlotItem[]);
+          setNextAvailableDate((json.nextAvailableDate as string | null) ?? null);
+        }
         setSlotError(null);
         setLoadingSlots(false);
       })
@@ -156,7 +258,7 @@ export function PublicBookingFlow({
     return () => {
       controller.abort();
     };
-  }, [step, servico, barbeiroId, data, barbearia.slug]);
+  }, [step, selectedServicoIds, barbeiroId, data, barbearia.slug, autoFoundOnce]);
 
   const groupedSlots = useMemo(() => {
     const manha: SlotItem[] = [];
@@ -186,9 +288,18 @@ export function PublicBookingFlow({
       : `${opt.weekday}, ${opt.dayNum} ${opt.monthShort}`;
   }, [dateOptions, data]);
 
+  const nextDateLabel = useMemo(() => {
+    if (!nextAvailableDate) return null;
+    const opt = dateOptions.find((d) => d.value === nextAvailableDate);
+    if (!opt) return nextAvailableDate;
+    return opt.isToday
+      ? `Hoje, ${opt.dayNum} ${opt.monthShort}`
+      : `${opt.weekday}, ${opt.dayNum} ${opt.monthShort}`;
+  }, [dateOptions, nextAvailableDate]);
+
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
-    if (!servico || !selectedSlot) return;
+    if (selectedServicoIds.length === 0 || !selectedSlot) return;
 
     setSubmitting(true);
     setSubmitError(null);
@@ -200,7 +311,7 @@ export function PublicBookingFlow({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            servicoId: servico.id,
+            servicoIds: selectedServicoIds,
             barbeiroId,
             data,
             inicioIso: selectedSlot.inicioIso,
@@ -235,13 +346,14 @@ export function PublicBookingFlow({
     setConfirmation(null);
     setSelectedSlot(null);
     setSubmitError(null);
+    setAutoFoundOnce(false);
+    setSelectedServicos([]);
     setStep(1);
   }
 
   return (
     <div className="min-h-dvh">
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
-      {/* Cabeçalho da barbearia — banner largura total com a mesma proporção 4:1 (1920×480) do recorte */}
       {barbearia.capa_url && (
         <div className="relative aspect-[4/1] w-full max-h-[480px] overflow-hidden bg-surface-muted">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -295,8 +407,7 @@ export function PublicBookingFlow({
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
-        {/* Stepper */}
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:py-8 pb-28">
         {step < 5 && (
           <div className="mb-6">
             <div className="flex items-center gap-2">
@@ -341,7 +452,6 @@ export function PublicBookingFlow({
           </div>
         )}
 
-        {/* Sem serviços/barbeiros disponíveis */}
         {step === 1 && (servicos.length === 0 || barbeiros.length === 0) && (
           <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-8 text-center">
             <Scissors className="mx-auto h-8 w-8 text-accent" />
@@ -354,52 +464,70 @@ export function PublicBookingFlow({
           </div>
         )}
 
-        {/* PASSO 1: SERVIÇO */}
+        {/* PASSO 1: SERVIÇOS (C6 multi-seleção + C12 agrupados por categoria) */}
         {step === 1 && servicos.length > 0 && barbeiros.length > 0 && (
-          <section className="animate-trimu-fade space-y-4">
+          <section className="animate-trimu-fade space-y-5">
             <div>
               <h2 className="text-xl font-bold tracking-tight text-ink">
                 Escolha o serviço
               </h2>
               <p className="text-sm text-ink-muted">
-                Sem precisar criar conta ou senha.
+                Você pode selecionar 1 ou mais serviços para o mesmo horário.
               </p>
             </div>
-            <div className="space-y-2.5">
-              {servicos.map((s) => {
-                const selected = servico?.id === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setServico(s);
-                      setStep(2);
-                    }}
-                    className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
-                      selected
-                        ? "border-accent bg-accent-soft/60"
-                        : "border-border-subtle bg-surface hover:border-accent/60"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink">{s.nome}</p>
-                      {s.descricao && (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
-                          {s.descricao}
-                        </p>
-                      )}
-                      <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-ink-muted">
-                        <Clock className="h-3.5 w-3.5" />
-                        {s.duracao_min} min
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-xl bg-surface-muted px-3 py-1.5 text-sm font-bold tabular-nums text-ink">
-                      {formatBRL(s.preco_centavos)}
-                    </span>
-                  </button>
-                );
-              })}
+
+            <div className="space-y-5">
+              {servicosAgrupados.map(([categoria, lista]) => (
+                <div key={categoria} className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                    {CATEGORIA_LABELS[categoria] ?? categoria}
+                  </p>
+                  <div className="space-y-2">
+                    {lista.map((s) => {
+                      const selected = selectedServicos.some((x) => x.id === s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => toggleServico(s)}
+                          className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
+                            selected
+                              ? "border-accent bg-accent-soft/60"
+                              : "border-border-subtle bg-surface hover:border-accent/60"
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span
+                              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                                selected
+                                  ? "border-accent bg-accent text-on-accent"
+                                  : "border-border-strong bg-input"
+                              }`}
+                            >
+                              {selected && <Check className="h-3.5 w-3.5" />}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-ink">{s.nome}</p>
+                              {s.descricao && (
+                                <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
+                                  {s.descricao}
+                                </p>
+                              )}
+                              <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
+                                <Clock className="h-3.5 w-3.5" />
+                                {s.duracao_min} min
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-xl bg-surface-muted px-3 py-1.5 text-sm font-bold tabular-nums text-ink">
+                            {formatBRL(s.preco_centavos)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {barbearia.telefone_whatsapp && (
@@ -422,7 +550,7 @@ export function PublicBookingFlow({
           </section>
         )}
 
-        {/* PASSO 2: BARBEIRO */}
+        {/* PASSO 2: BARBEIRO (C2 somente habilitados) */}
         {step === 2 && (
           <section className="animate-trimu-fade space-y-4">
             <button
@@ -431,7 +559,7 @@ export function PublicBookingFlow({
               className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Trocar serviço ({servico?.nome})
+              Trocar serviço ({resumoServicos.nomeCombinado})
             </button>
             <div>
               <h2 className="text-xl font-bold tracking-tight text-ink">
@@ -442,83 +570,91 @@ export function PublicBookingFlow({
               </p>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setBarbeiroId("qualquer");
-                  setSelectedSlot(null);
-                  setSlotError(null);
-                  setLoadingSlots(true);
-                  setStep(3);
-                }}
-                className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
-                  barbeiroId === "qualquer"
-                    ? "border-accent bg-accent-soft/60"
-                    : "border-border-subtle bg-surface hover:border-accent/60"
-                }`}
-              >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
-                  <Sparkles className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="font-semibold text-ink">Qualquer disponível</p>
-                  <p className="text-xs text-ink-muted">
-                    Mais opções de horário no dia
-                  </p>
-                </div>
-              </button>
+            {barbeirosDisponiveis.length === 0 ? (
+              <div className="rounded-2xl border border-warning-border bg-warning-bg/70 p-5 text-center text-sm text-warning-ink">
+                Nenhum profissional realiza todos os serviços escolhidos juntos. Volte e ajuste a seleção.
+              </div>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBarbeiroId("qualquer");
+                    setSelectedSlot(null);
+                    setSlotError(null);
+                    setAutoFoundOnce(false);
+                    setLoadingSlots(true);
+                    setStep(3);
+                  }}
+                  className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
+                    barbeiroId === "qualquer"
+                      ? "border-accent bg-accent-soft/60"
+                      : "border-border-subtle bg-surface hover:border-accent/60"
+                  }`}
+                >
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+                    <Sparkles className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="font-semibold text-ink">Qualquer disponível</p>
+                    <p className="text-xs text-ink-muted">
+                      Mais opções de horário no dia
+                    </p>
+                  </div>
+                </button>
 
-              {barbeiros.map((b) => {
-                const selected = barbeiroId === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      setBarbeiroId(b.id);
-                      setSelectedSlot(null);
-                      setSlotError(null);
-                      setLoadingSlots(true);
-                      setStep(3);
-                    }}
-                    className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
-                      selected
-                        ? "border-accent bg-accent-soft/60"
-                        : "border-border-subtle bg-surface hover:border-accent/60"
-                    }`}
-                  >
-                    {b.foto_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={b.foto_url}
-                        alt={b.apelido || b.nome}
-                        className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
-                      />
-                    ) : (
-                      <span
-                        className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                        style={{ backgroundColor: b.cor_agenda }}
-                      >
-                        {getInitials(b.nome)}
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">
-                        {b.apelido || b.nome}
-                      </p>
-                      {b.apelido && (
-                        <p className="truncate text-xs text-ink-muted">{b.nome}</p>
+                {barbeirosDisponiveis.map((b) => {
+                  const selected = barbeiroId === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => {
+                        setBarbeiroId(b.id);
+                        setSelectedSlot(null);
+                        setSlotError(null);
+                        setAutoFoundOnce(false);
+                        setLoadingSlots(true);
+                        setStep(3);
+                      }}
+                      className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
+                        selected
+                          ? "border-accent bg-accent-soft/60"
+                          : "border-border-subtle bg-surface hover:border-accent/60"
+                      }`}
+                    >
+                      {b.foto_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={b.foto_url}
+                          alt={b.apelido || b.nome}
+                          className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                          style={{ backgroundColor: b.cor_agenda }}
+                        >
+                          {getInitials(b.nome)}
+                        </span>
                       )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">
+                          {b.apelido || b.nome}
+                        </p>
+                        {b.apelido && (
+                          <p className="truncate text-xs text-ink-muted">{b.nome}</p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
-        {/* PASSO 3: DIA E HORÁRIO */}
+        {/* PASSO 3: DIA E HORÁRIO (C7 + C10) */}
         {step === 3 && (
           <section className="animate-trimu-fade space-y-5">
             <button
@@ -527,16 +663,18 @@ export function PublicBookingFlow({
               className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {servico?.nome} · {barbeiroSelecionadoNome}
+              {resumoServicos.nomeCombinado} · {barbeiroSelecionadoNome}
             </button>
 
             <div>
               <h2 className="text-xl font-bold tracking-tight text-ink">
                 Escolha o dia e horário
               </h2>
+              <p className="text-xs text-ink-muted">
+                Duração total estimada: {resumoServicos.duracao} min · {formatBRL(resumoServicos.preco)}
+              </p>
             </div>
 
-            {/* Faixa horizontal de datas */}
             <div className="relative flex items-center gap-1.5">
               <button
                 type="button"
@@ -552,6 +690,7 @@ export function PublicBookingFlow({
               >
                 {dateOptions.map((opt) => {
                   const active = data === opt.value;
+                  const closed = closedDates.includes(opt.value);
                   return (
                     <button
                       key={opt.value}
@@ -565,7 +704,9 @@ export function PublicBookingFlow({
                       className={`flex min-w-16 shrink-0 flex-col items-center rounded-2xl border px-3 py-2.5 transition outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer ${
                         active
                           ? "border-accent bg-accent text-on-accent shadow-calm"
-                          : "border-border-subtle bg-surface text-ink sm:hover:border-accent/60"
+                          : closed
+                            ? "border-border-subtle bg-surface-muted/40 text-ink-muted opacity-70"
+                            : "border-border-subtle bg-surface text-ink sm:hover:border-accent/60"
                       }`}
                     >
                       <span
@@ -580,10 +721,14 @@ export function PublicBookingFlow({
                       </span>
                       <span
                         className={`mt-1 text-[10px] lowercase ${
-                          active ? "text-on-accent/80" : "text-ink-muted"
+                          active
+                            ? "text-on-accent/80"
+                            : closed
+                              ? "font-semibold text-danger-ink/80"
+                              : "text-ink-muted"
                         }`}
                       >
-                        {opt.monthShort}
+                        {closed ? "Fechado" : opt.monthShort}
                       </span>
                     </button>
                   );
@@ -599,7 +744,6 @@ export function PublicBookingFlow({
               </button>
             </div>
 
-            {/* Horários */}
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm">
               {loadingSlots ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-ink-muted">
@@ -611,11 +755,33 @@ export function PublicBookingFlow({
                   {slotError}
                 </div>
               ) : slots.length === 0 ? (
-                <div className="py-8 text-center">
-                  <p className="font-semibold text-ink">Sem horários livres neste dia</p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Tente escolher outro dia ou &ldquo;Qualquer disponível&rdquo;.
-                  </p>
+                <div className="py-8 text-center space-y-3">
+                  <div>
+                    <p className="font-semibold text-ink">
+                      {closedDates.includes(data)
+                        ? "Barbearia fechada neste dia"
+                        : "Sem horários livres neste dia"}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {barbeiroId === "qualquer"
+                        ? "Não há vagas com nenhum profissional nesta data."
+                        : "Tente escolher outro dia ou \"Qualquer disponível\"."}
+                    </p>
+                  </div>
+                  {nextAvailableDate && nextDateLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setData(nextAvailableDate);
+                        setSelectedSlot(null);
+                        setSlotError(null);
+                        setLoadingSlots(true);
+                      }}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent transition hover:bg-accent-hover cursor-pointer"
+                    >
+                      Ir para {nextDateLabel}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -654,7 +820,7 @@ export function PublicBookingFlow({
         )}
 
         {/* PASSO 4: DADOS DO CLIENTE */}
-        {step === 4 && servico && selectedSlot && (
+        {step === 4 && selectedServicos.length > 0 && selectedSlot && (
           <section className="animate-trimu-fade space-y-5">
             <button
               type="button"
@@ -668,14 +834,14 @@ export function PublicBookingFlow({
             <div className="rounded-2xl border border-accent/35 bg-accent-soft p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-bold text-ink">{servico.nome}</p>
+                  <p className="font-bold text-ink">{resumoServicos.nomeCombinado}</p>
                   <p className="mt-0.5 text-xs text-accent-ink">
                     {dataSelecionadaLabel} às <strong>{selectedSlot.hora}</strong> ·{" "}
-                    {barbeiroSelecionadoNome}
+                    {barbeiroSelecionadoNome} · {resumoServicos.duracao} min
                   </p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-ink">
-                  {formatBRL(servico.preco_centavos)}
+                  {formatBRL(resumoServicos.preco)}
                 </span>
               </div>
             </div>
@@ -870,7 +1036,7 @@ export function PublicBookingFlow({
                   <CalendarPlus className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
                     Seu horário está reservado! Salve no calendário abaixo ou
-                    guarde o link privado para cancelar quando precisar.
+                    guarde o link privado para cancelar ou remarcar quando precisar.
                   </p>
                 </div>
               )}
@@ -878,7 +1044,7 @@ export function PublicBookingFlow({
               <div className="mt-6 space-y-2 rounded-xl border border-border-subtle bg-canvas p-4 text-left text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ink-muted">Serviço</span>
-                  <span className="font-semibold text-ink">
+                  <span className="text-right font-semibold text-ink">
                     {confirmation.servico_nome}
                   </span>
                 </div>
@@ -931,13 +1097,12 @@ export function PublicBookingFlow({
               </div>
             </div>
 
-            {/* Link de cancelamento */}
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Precisou cancelar?
+                Precisou cancelar ou remarcar?
               </p>
               <p className="text-xs text-ink-muted">
-                Salve este link privado. Por ele você cancela em 1 toque, sem precisar criar conta.
+                Salve este link privado. Por ele você cancela ou remarca sem precisar criar conta.
               </p>
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                 <p className="flex-1 truncate rounded-xl bg-canvas px-3 py-2.5 font-mono text-xs text-ink">
@@ -947,7 +1112,7 @@ export function PublicBookingFlow({
               </div>
               {barbearia.telefone_whatsapp && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/70 pt-3 text-xs text-ink-muted">
-                  <span>Perdeu o link ou quer remarcar?</span>
+                  <span>Perdeu o link?</span>
                   <a
                     href={buildWhatsAppUrl(
                       barbearia.telefone_whatsapp,
@@ -976,6 +1141,31 @@ export function PublicBookingFlow({
           </section>
         )}
       </main>
+
+      {/* Barra fixa inferior no passo 1 para confirmar múltiplos serviços (C6) */}
+      {step === 1 && selectedServicos.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface/95 px-4 py-3 shadow-pop backdrop-blur-md">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-ink-muted">
+                {selectedServicos.length}{" "}
+                {selectedServicos.length === 1 ? "serviço" : "serviços"} ·{" "}
+                {resumoServicos.duracao} min
+              </p>
+              <p className="text-base font-bold tabular-nums text-accent-ink">
+                {formatBRL(resumoServicos.preco)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="h-11 shrink-0 rounded-xl bg-accent px-6 text-sm font-bold text-on-accent transition hover:bg-accent-hover cursor-pointer"
+            >
+              Continuar
+            </button>
+          </div>
+        </div>
+      )}
 
       <footer className="py-8 text-center text-xs text-ink-muted">
         Agendamento por <strong className="text-ink">Trimu<span className="text-accent">.</span></strong> · Sua Barbearia. Seu Controle.

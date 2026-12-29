@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashCancelToken } from "@/lib/tokens";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { podeGerenciarPeloLinkPublico } from "@/lib/scheduling-rules";
 
 const cancelarSchema = z.object({
   token: z.string().min(10, "Link inválido."),
@@ -43,6 +44,39 @@ export async function POST(
 
   const admin = createAdminClient();
   const tokenHash = hashCancelToken(parsed.data.token);
+
+  // C8: Checa prazo_cancelamento_horas antes de permitir auto-cancelamento público
+  const { data: agCheck } = await admin
+    .from("agendamentos")
+    .select("id, inicio, status, barbearia_id, barbearia:barbearias!inner(slug)")
+    .eq("token_cancelamento_hash", tokenHash)
+    .eq("barbearia.slug", slug.toLowerCase())
+    .maybeSingle<{ id: string; inicio: string; status: string; barbearia_id: string }>();
+
+  if (agCheck && agCheck.status === "agendado") {
+    const { data: cfg } = await admin
+      .from("configuracoes_barbearia")
+      .select("prazo_cancelamento_horas")
+      .eq("barbearia_id", agCheck.barbearia_id)
+      .maybeSingle<{ prazo_cancelamento_horas: number }>();
+
+    const prazoHoras = Number(cfg?.prazo_cancelamento_horas ?? 0);
+    if (prazoHoras > 0) {
+      const check = podeGerenciarPeloLinkPublico({
+        inicioIso: agCheck.inicio,
+        prazoCancelamentoHoras: prazoHoras,
+      });
+      if (!check.permitido) {
+        return NextResponse.json(
+          {
+            error: `O prazo para cancelar online (${prazoHoras}h antes) já passou. Fale com a barbearia pelo WhatsApp.`,
+            code: "FORA_DO_PRAZO",
+          },
+          { status: 403 }
+        );
+      }
+    }
+  }
 
   const { data, error } = await admin.rpc("cancelar_agendamento_por_token", {
     p_slug: slug.toLowerCase(),
