@@ -73,6 +73,21 @@ export async function POST(
 
   if (error) {
     const msg = error.message;
+    if (msg.includes("COMANDA_FECHADA")) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta comanda já está fechada. Para adicionar itens, reabra com o PIN do administrador.",
+        },
+        { status: 409 }
+      );
+    }
+    if (msg.includes("STATUS_INVALIDO")) {
+      return NextResponse.json(
+        { error: "Apenas comandas em aberto podem receber itens." },
+        { status: 409 }
+      );
+    }
     if (msg.includes("SEMANA_FECHADA")) {
       return NextResponse.json(
         { error: "Semana já fechada pelo dono." },

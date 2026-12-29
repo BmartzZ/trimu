@@ -29,6 +29,7 @@ interface FormState {
   duracao_min: string;
   preco: string;
   preco_custo: string;
+  comissao_valor_fixo: string;
   estoque_minimo: string;
   controlar_estoque: boolean;
   disponivel_online: boolean;
@@ -43,6 +44,7 @@ const EMPTY_FORM: FormState = {
   duracao_min: "30",
   preco: "",
   preco_custo: "0,00",
+  comissao_valor_fixo: "",
   estoque_minimo: "0",
   controlar_estoque: false,
   disponivel_online: true,
@@ -75,6 +77,7 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       tipo,
       duracao_min: tipo === "servico" ? "30" : "0",
       preco_custo: "0,00",
+      comissao_valor_fixo: "",
       estoque_minimo: "0",
       controlar_estoque: false,
       disponivel_online: tipo === "servico",
@@ -93,6 +96,10 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       duracao_min: String(s.duracao_min),
       preco: centavosToInput(s.preco_centavos),
       preco_custo: custoToInput(s.preco_custo),
+      comissao_valor_fixo:
+        s.comissao_valor_fixo !== null && s.comissao_valor_fixo !== undefined
+          ? custoToInput(s.comissao_valor_fixo)
+          : "",
       estoque_minimo: String(s.estoque_minimo ?? 0),
       controlar_estoque: Boolean(s.controlar_estoque),
       disponivel_online: s.disponivel_online,
@@ -118,6 +125,15 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       return;
     }
     const custoReais = Number((custoCentavos / 100).toFixed(2));
+    let comFixaReais: number | null = null;
+    if (form.tipo === "produto" && form.comissao_valor_fixo.trim() !== "") {
+      const comFixaCent = parseBRLToCentavos(form.comissao_valor_fixo);
+      if (Number.isNaN(comFixaCent) || comFixaCent < 0) {
+        setError("Informe uma comissão fixa válida em R$ (ex.: 13,55) ou deixe em branco.");
+        return;
+      }
+      comFixaReais = Number((comFixaCent / 100).toFixed(2));
+    }
     const estoqueMin =
       form.tipo === "servico"
         ? 0
@@ -137,6 +153,11 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           duracao_min: editingOriginal.duracao_min,
           preco_centavos: editingOriginal.preco_centavos,
           preco_custo: Number(Number(editingOriginal.preco_custo ?? 0).toFixed(2)),
+          comissao_valor_fixo:
+            editingOriginal.comissao_valor_fixo !== null &&
+            editingOriginal.comissao_valor_fixo !== undefined
+              ? Number(Number(editingOriginal.comissao_valor_fixo).toFixed(2))
+              : null,
           estoque_minimo: editingOriginal.estoque_minimo ?? 0,
           controlar_estoque: Boolean(editingOriginal.controlar_estoque),
           disponivel_online:
@@ -152,6 +173,7 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           duracao_min: Number(form.duracao_min),
           preco_centavos: precoCentavos,
           preco_custo: custoReais,
+          comissao_valor_fixo: form.tipo === "produto" ? comFixaReais : null,
           estoque_minimo: estoqueMin,
           controlar_estoque: form.tipo === "servico" ? false : form.controlar_estoque,
           disponivel_online:
@@ -178,6 +200,7 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
           duracao_min: Number(form.duracao_min),
           preco_centavos: precoCentavos,
           preco_custo: custoReais,
+          comissao_valor_fixo: form.tipo === "produto" ? comFixaReais : null,
           estoque_minimo: estoqueMin,
           controlar_estoque: form.tipo === "servico" ? false : form.controlar_estoque,
           disponivel_online:
@@ -292,6 +315,11 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
                       Comissão 0%
                     </span>
                   )}
+                  {s.tipo === "produto" && custoCent === 0 && (
+                    <span className="rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning-ink">
+                      Sem custo
+                    </span>
+                  )}
                   {s.tipo !== "servico" && s.controlar_estoque && (
                     <span
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
@@ -317,6 +345,10 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
                     <>
                       {` · Custo: ${formatBRL(custoCent)}`}
                       {` · Margem: ${formatBRL(margemCent)}`}
+                      {s.comissao_valor_fixo !== null &&
+                      s.comissao_valor_fixo !== undefined
+                        ? ` · Comissão fixa: ${formatBRL(Math.round(Number(s.comissao_valor_fixo) * 100))}/un`
+                        : " · Comissão: % do barbeiro"}
                       {s.duracao_min > 0 ? ` · ${s.duracao_min} min` : ""}
                     </>
                   ) : (
@@ -369,9 +401,10 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
       {/* Aviso discreto para reclassificação + atalho para Estoque */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface/80 p-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-ink-muted">
-          <strong className="text-ink">Regra de comissão (B3):</strong>{" "}
+          <strong className="text-ink">Regra de comissão:</strong>{" "}
           <strong>Produtos</strong> calculam comissão sobre o lucro{" "}
-          <span className="font-mono">(preço − custo) × %</span>.{" "}
+          <span className="font-mono">(preço − custo) × %</span> ou por valor fixo em{" "}
+          <strong>R$/unidade</strong>.{" "}
           <strong>Bebidas</strong> têm comissão sempre <strong>R$ 0,00</strong>.
           Se algum item antigo era bebida, clique em <em>Editar</em> e altere o tipo.
         </p>
@@ -616,11 +649,46 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
               </div>
 
               {form.tipo === "produto" && (
-                <div className="rounded-xl border border-border-subtle bg-canvas/60 px-3.5 py-2.5 text-xs text-ink-muted flex items-center justify-between">
-                  <span>Base de comissão (venda − custo)</span>
-                  <strong className="tabular-nums text-success-ink">
-                    {formatBRL(previewMargemCent)}
-                  </strong>
+                <div className="space-y-2.5 rounded-xl border border-border-subtle bg-canvas/60 p-3.5">
+                  <div className="text-xs text-ink-muted flex items-center justify-between">
+                    <span>Lucro unitário (venda − custo)</span>
+                    <strong className="tabular-nums text-success-ink">
+                      {formatBRL(previewMargemCent)}
+                    </strong>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-medium text-ink">
+                        Comissão do barbeiro por unidade (R$){" "}
+                        <span className="font-normal text-ink-muted">(opcional)</span>
+                      </label>
+                      {previewMargemCent > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              comissao_valor_fixo: centavosToInput(
+                                Math.floor((previewMargemCent * 50) / 100 + 0.5)
+                              ),
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-accent-ink hover:underline cursor-pointer"
+                        >
+                          Sugerir 50% ({formatBRL(Math.floor((previewMargemCent * 50) / 100 + 0.5))})
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      inputMode="decimal"
+                      value={form.comissao_valor_fixo}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, comissao_valor_fixo: e.target.value }))
+                      }
+                      placeholder="Deixe vazio para usar o % do barbeiro"
+                      className="h-10 w-full rounded-xl border border-border-subtle bg-input px-3 text-sm tabular-nums focus:border-accent focus:outline-none"
+                    />
+                  </div>
                 </div>
               )}
 

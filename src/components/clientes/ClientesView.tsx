@@ -44,6 +44,7 @@ interface ClienteRow {
   email: string | null;
   telefone_whatsapp: string;
   sem_contato?: boolean;
+  ativo?: boolean;
   origem_inicial: OrigemCliente;
   observacoes: string | null;
   total_visitas: number;
@@ -62,6 +63,7 @@ interface ClientesPayload {
     sumidos: number;
     recorrentes: number;
     novos: number;
+    arquivados?: number;
   };
   clientes: ClienteRow[];
 }
@@ -108,6 +110,7 @@ export function ClientesView({
 
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState(initialFiltro);
+  const [statusAtivo, setStatusAtivo] = useState<"ativos" | "arquivados">("ativos");
   const [origemFiltro, setOrigemFiltro] = useState("todas");
   const [payload, setPayload] = useState<ClientesPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -129,6 +132,7 @@ export function ClientesView({
       const qs = new URLSearchParams({
         filtro,
         origem: origemFiltro,
+        statusAtivo,
         q: busca.trim(),
       });
       fetch(`/api/clientes?${qs.toString()}`, { signal: controller.signal })
@@ -167,7 +171,7 @@ export function ClientesView({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [busca, filtro, origemFiltro, refreshTick]);
+  }, [busca, filtro, origemFiltro, statusAtivo, refreshTick]);
 
   async function copiarMensagem(id: string, msg: string) {
     try {
@@ -255,11 +259,12 @@ export function ClientesView({
                 key={key}
                 type="button"
                 onClick={() => {
+                  setStatusAtivo("ativos");
                   setFiltro(key);
                   setLoading(true);
                 }}
                 className={`h-9 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer ${
-                  filtro === key
+                  statusAtivo === "ativos" && filtro === key
                     ? "border-accent/50 bg-accent-soft text-accent-ink"
                     : "border-border-subtle bg-input text-ink-muted hover:text-ink"
                 }`}
@@ -267,6 +272,21 @@ export function ClientesView({
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setStatusAtivo(statusAtivo === "arquivados" ? "ativos" : "arquivados");
+                setFiltro("todos");
+                setLoading(true);
+              }}
+              className={`h-9 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer ${
+                statusAtivo === "arquivados"
+                  ? "border-border-strong bg-surface-muted text-ink"
+                  : "border-border-subtle bg-input text-ink-muted hover:text-ink"
+              }`}
+            >
+              Arquivados ({payload?.contadores.arquivados ?? 0})
+            </button>
           </div>
           <p className="text-[11px] text-ink-muted">
             Sumidos = sem atendimento concluído acima do limite configurado em Barbearia.
@@ -492,6 +512,7 @@ function ClienteDetalheModal({
   const [email, setEmail] = useState("");
   const [origem, setOrigem] = useState<OrigemCliente>("nao_informada");
   const [observacoes, setObservacoes] = useState("");
+  const [ativo, setAtivo] = useState(true);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const draftKey = `cliente:${clienteId}`;
@@ -513,6 +534,7 @@ function ClienteDetalheModal({
           nome: string;
           telefone_whatsapp: string;
           sem_contato?: boolean;
+          ativo?: boolean;
           email: string | null;
           origem_inicial: OrigemCliente;
           observacoes: string | null;
@@ -538,6 +560,7 @@ function ClienteDetalheModal({
           setEmail(cli.email ?? "");
           setOrigem(cli.origem_inicial);
           setObservacoes(cli.observacoes ?? "");
+          setAtivo(cli.ativo !== false);
         }
         setHistorico((json.historico ?? []) as HistoricoItem[]);
         setFuso((json.fusoHorario as string) ?? "America/Sao_Paulo");
@@ -594,6 +617,31 @@ function ClienteDetalheModal({
       setTimeout(() => setSavedMsg(false), 2000);
     } catch {
       setError("Erro ao salvar cliente.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleArquivar() {
+    setSaving(true);
+    setError(null);
+    try {
+      const nextAtivo = !ativo;
+      const res = await fetch(`/api/clientes/${clienteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ativo: nextAtivo }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Não foi possível atualizar o status.");
+        return;
+      }
+      setAtivo(nextAtivo);
+      onSaved();
+      onClose();
+    } catch {
+      setError("Erro de conexão.");
     } finally {
       setSaving(false);
     }
@@ -756,14 +804,24 @@ function ClienteDetalheModal({
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-accent text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
-                >
-                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Salvar alterações
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-accent text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                  >
+                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Salvar alterações
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleToggleArquivar()}
+                    className="inline-flex h-10 items-center justify-center rounded-xl border border-border-subtle bg-input px-3.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-60 cursor-pointer"
+                  >
+                    {ativo ? "Arquivar" : "Reativar"}
+                  </button>
+                </div>
               </form>
 
               <div className="border-t border-border-subtle pt-4 space-y-2.5">

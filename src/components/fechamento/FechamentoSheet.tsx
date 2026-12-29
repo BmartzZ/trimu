@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CalendarClock,
@@ -150,12 +150,14 @@ export function FechamentoSheet({
   const [savingNota, setSavingNota] = useState(false);
   const [notaSalva, setNotaSalva] = useState(false);
 
-  // Extra livre + quantidade
+  // Extra livre + quantidade + confirmação antes de excluir (S2)
   const [showExtraLivre, setShowExtraLivre] = useState(false);
   const [extraDesc, setExtraDesc] = useState("");
   const [extraValor, setExtraValor] = useState("");
   const [extraQtd, setExtraQtd] = useState(1);
   const [extraTipoLivre, setExtraTipoLivre] = useState<"produto" | "bebida">("produto");
+  const [confirmRemoveExtraId, setConfirmRemoveExtraId] = useState<string | null>(null);
+  const prevExtrasSomaRef = useRef<number | null>(null);
 
   // Override manual de comissão (somente Dono)
   const [overrideTarget, setOverrideTarget] = useState<AgendamentoExtra | null>(null);
@@ -186,6 +188,7 @@ export function FechamentoSheet({
     null | "reabrir" | "pagamento" | "override_extra"
   >(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [pinBloqueadoAte, setPinBloqueadoAte] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const draftKey = agendamentoId ? `fechamento:${agendamentoId}` : null;
@@ -248,17 +251,34 @@ export function FechamentoSheet({
           (saved.formaPagamento ||
             saved.extraDesc.trim() ||
             saved.extraValor.trim() ||
-            saved.valorPagoEditado !== undefined && saved.valorPagoEditado !== null ||
+            (saved.valorPagoEditado !== undefined && saved.valorPagoEditado !== null) ||
             Boolean(saved.motivoAjuste) ||
             Boolean(saved.obsComanda?.trim()) ||
             (saved.origemCliente && saved.origemCliente !== origemSalva))
         ) {
+          const extrasSomaDraft = (json.extras ?? []).reduce(
+            (s, ex) => s + (ex.valor_centavos ?? 0),
+            0
+          );
+          const isVisitaClubeAuto =
+            agData.status === "agendado" &&
+            (saved.motivoAjuste === "visita_clube" ||
+              Boolean(json.clubeInfo?.ativa?.servico_incluido));
           setFormaPagamento(saved.formaPagamento);
           setOrigemCliente(saved.origemCliente || origemSalva);
           setExtraDesc(saved.extraDesc || "");
           setExtraValor(saved.extraValor || "");
-          setValorPagoEditado(saved.valorPagoEditado ?? null);
-          setMotivoAjuste(saved.motivoAjuste ?? null);
+          // #3: Nunca congela R$ 0,00 antigo quando há produtos/extras lançados em Visita do Clube!
+          if (isVisitaClubeAuto && extrasSomaDraft !== (prevExtrasSomaRef.current ?? -1)) {
+            setValorPagoEditado(centavosToInput(extrasSomaDraft));
+            setDescontoEditado(null);
+            setMotivoAjuste("visita_clube");
+            prevExtrasSomaRef.current = extrasSomaDraft;
+          } else {
+            setValorPagoEditado(saved.valorPagoEditado ?? null);
+            setMotivoAjuste(saved.motivoAjuste ?? null);
+            prevExtrasSomaRef.current = extrasSomaDraft;
+          }
           setObsComanda(saved.obsComanda ?? agData.obs_comanda ?? "");
           if (saved.extraDesc.trim() || saved.extraValor.trim()) {
             setShowExtraLivre(true);
@@ -282,12 +302,14 @@ export function FechamentoSheet({
             setValorPagoEditado(centavosToInput(extrasSoma));
             setDescontoEditado(null);
             setMotivoAjuste("visita_clube");
+            prevExtrasSomaRef.current = extrasSoma;
           } else {
             setValorPagoEditado(null);
             setDescontoEditado(null);
             setMotivoAjuste(
               (agData.motivo_ajuste as MotivoAjusteComanda | null) ?? null
             );
+            prevExtrasSomaRef.current = extrasSoma;
           }
           setObsComanda(agData.obs_comanda ?? "");
           setDraftRestored(false);
@@ -379,6 +401,9 @@ export function FechamentoSheet({
   }
 
   async function handleAddExtraCatalogo(srv: Servico) {
+    if (draftKey && motivoAjuste === "visita_clube") {
+      clearDraft(draftKey);
+    }
     await runAction(`/api/agenda/agendamentos/${agendamentoId}/extras`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -397,6 +422,9 @@ export function FechamentoSheet({
     if (Number.isNaN(centavos) || centavos <= 0) {
       setError("Informe um valor válido para o item.");
       return;
+    }
+    if (draftKey && motivoAjuste === "visita_clube") {
+      clearDraft(draftKey);
     }
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/extras`,
@@ -423,6 +451,10 @@ export function FechamentoSheet({
   }
 
   async function handleRemoveExtra(extraId: string) {
+    setConfirmRemoveExtraId(null);
+    if (draftKey && motivoAjuste === "visita_clube") {
+      clearDraft(draftKey);
+    }
     await runAction(`/api/agenda/extras/${extraId}`, { method: "DELETE" });
   }
 
@@ -690,8 +722,10 @@ export function FechamentoSheet({
       const json = await res.json();
       if (!res.ok) {
         setPinError(json.error ?? "PIN ou motivo inválido.");
+        setPinBloqueadoAte(json.bloqueadoAte ?? null);
         return;
       }
+      setPinBloqueadoAte(null);
       setPinModal(null);
       setOverrideTarget(null);
       setOverrideValor("");
@@ -1000,13 +1034,25 @@ export function FechamentoSheet({
                 </a>
               )}
 
-              {/* EXTRAS / PRODUTOS NA HORA (para agendado ou concluído) */}
-              {(ag.status === "agendado" || ag.status === "concluido") && (
+              {/* #5: Observação original do agendamento (cliente ou encaixe) */}
+              {ag.observacoes && ag.observacoes.trim().length > 0 && (
+                <div className="rounded-xl border border-info-border/80 bg-info-bg/50 px-3.5 py-2.5 text-xs text-info-ink">
+                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-85">
+                    Observação do agendamento
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-wrap text-ink">{ag.observacoes}</p>
+                </div>
+              )}
+
+              {/* EXTRAS / PRODUTOS NA HORA (#1: trava edição quando comanda estiver fechada!) */}
+              {(ag.status === "agendado" || (ag.status === "concluido" && extras.length > 0)) && (
                 <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas/60 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
                       <Sparkles className="h-3.5 w-3.5 text-accent" />
-                      Extras / Produtos na hora
+                      {ag.status === "concluido"
+                        ? "Itens da comanda (travada)"
+                        : "Extras / Produtos na hora"}
                     </span>
                     <span className="text-[11px] tabular-nums text-ink-muted">
                       Comissão extra:{" "}
@@ -1015,6 +1061,11 @@ export function FechamentoSheet({
                       </strong>
                     </span>
                   </div>
+                  {ag.status === "concluido" && (
+                    <p className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
+                      Comanda fechada — para adicionar, remover ou ajustar itens, reabra com o PIN do administrador.
+                    </p>
+                  )}
 
                   {/* Extras lançados */}
                   {extras.length > 0 && (
@@ -1080,7 +1131,7 @@ export function FechamentoSheet({
                                 <span className="mr-1 font-bold tabular-nums text-ink">
                                   {formatBRL(ex.valor_centavos)}
                                 </span>
-                                {isDonoDetail && (
+                                {ag.status === "agendado" && isDonoDetail && (
                                   <button
                                     type="button"
                                     disabled={busy}
@@ -1095,15 +1146,37 @@ export function FechamentoSheet({
                                     <Pencil className="h-3.5 w-3.5" />
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => handleRemoveExtra(ex.id)}
-                                  title="Remover item"
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                {ag.status === "agendado" && (
+                                  confirmRemoveExtraId === ex.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void handleRemoveExtra(ex.id)}
+                                        className="h-7 rounded-lg bg-danger-ink px-2 text-[10px] font-bold text-canvas cursor-pointer"
+                                      >
+                                        Remover
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmRemoveExtraId(null)}
+                                        className="h-7 rounded-lg border border-border-subtle px-1.5 text-[10px] text-ink-muted cursor-pointer"
+                                      >
+                                        Não
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setConfirmRemoveExtraId(ex.id)}
+                                      title="Remover item"
+                                      className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-bg hover:text-danger-ink cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )
+                                )}
                               </div>
                             </div>
                             {isEditingThis && isDonoDetail && (
@@ -1161,8 +1234,8 @@ export function FechamentoSheet({
                     </div>
                   )}
 
-                  {/* Quantidade rápida + Atalhos de 1 toque do catálogo */}
-                  {extrasCatalogo.length > 0 && (
+                  {/* Quantidade rápida + Atalhos de 1 toque do catálogo (somente comanda em aberto!) */}
+                  {ag.status === "agendado" && extrasCatalogo.length > 0 && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-[11px] text-ink-muted">
                         <span>Quantidade ao adicionar:</span>
@@ -1210,8 +1283,8 @@ export function FechamentoSheet({
                     </div>
                   )}
 
-                  {/* Extra livre */}
-                  {!showExtraLivre ? (
+                  {/* Extra livre (somente comanda em aberto!) */}
+                  {ag.status === "agendado" && (!showExtraLivre ? (
                     <button
                       type="button"
                       onClick={() => setShowExtraLivre(true)}
@@ -1279,7 +1352,7 @@ export function FechamentoSheet({
                         </div>
                       </div>
                     </form>
-                  )}
+                  ))}
                 </div>
               )}
 
@@ -1300,6 +1373,19 @@ export function FechamentoSheet({
                         </strong>
                       </span>
                     </div>
+                    {motivoAjuste === "visita_clube" && (
+                      <div className="rounded-lg border border-accent/35 bg-accent-soft/50 px-3 py-1.5 text-[11px] font-medium text-ink tabular-nums">
+                        Serviço{" "}
+                        <strong>R$ 0,00</strong>{" "}
+                        <span className="text-ink-muted">(coberto pelo Clube)</span>
+                        {extrasTotal > 0 && (
+                          <>
+                            {" "}· Produtos/Extras{" "}
+                            <strong>{formatBRL(extrasTotal)}</strong>
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="space-y-1">
@@ -1421,6 +1507,11 @@ export function FechamentoSheet({
                               type="button"
                               onClick={() => {
                                 setMotivoAjuste(m.value);
+                                if (m.value === "visita_clube") {
+                                  // #3: Ao selecionar Visita do Clube, cobra somente os produtos/bebidas/extras!
+                                  setValorPagoEditado(centavosToInput(extrasTotal));
+                                  setDescontoEditado(null);
+                                }
                                 setError(null);
                               }}
                               className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
@@ -2172,9 +2263,11 @@ export function FechamentoSheet({
         }
         busy={busy}
         error={pinError}
+        bloqueadoAte={pinBloqueadoAte}
         onClose={() => {
           setPinModal(null);
           setPinError(null);
+          setPinBloqueadoAte(null);
         }}
         onConfirm={handleConfirmPinAction}
       />

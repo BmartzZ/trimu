@@ -6,7 +6,7 @@ import { isInternationalPhone, normalizePhoneBR } from "@/lib/phone";
 import type { FormaPagamento, OrigemCliente, StatusAgendamento } from "@/types/database";
 
 const updateSchema = z.object({
-  nome: z.string().trim().min(2, "Informe um nome válido.").max(100),
+  nome: z.string().trim().min(2, "Informe um nome válido.").max(100).optional(),
   telefone_whatsapp: z.string().trim().max(30).optional().or(z.literal("")),
   sem_contato: z.boolean().optional(),
   email: z
@@ -17,15 +17,18 @@ const updateSchema = z.object({
     .or(z.literal(""))
     .nullable()
     .optional(),
-  origem_inicial: z.enum([
-    "instagram",
-    "google",
-    "ads",
-    "porta",
-    "indicacao",
-    "nao_informada",
-  ]),
+  origem_inicial: z
+    .enum([
+      "instagram",
+      "google",
+      "ads",
+      "porta",
+      "indicacao",
+      "nao_informada",
+    ])
+    .optional(),
   observacoes: z.string().trim().max(400).nullable().optional(),
+  ativo: z.boolean().optional(),
 });
 
 export async function GET(
@@ -50,7 +53,7 @@ export async function GET(
     supabase
       .from("clientes")
       .select(
-        "id, nome, email, telefone_whatsapp, sem_contato, origem_inicial, observacoes, created_at"
+        "id, nome, email, telefone_whatsapp, sem_contato, ativo, origem_inicial, observacoes, created_at"
       )
       .eq("id", id)
       .eq("barbearia_id", ctx.barbearia.id)
@@ -135,40 +138,68 @@ export async function PATCH(
     );
   }
 
-  const isSemContato = Boolean(parsed.data.sem_contato);
-  let phoneNorm: string | null = null;
-  let phoneDisplay = "";
-  if (!isSemContato) {
-    const rawTel = (parsed.data.telefone_whatsapp ?? "").trim();
-    phoneNorm = rawTel ? normalizePhoneBR(rawTel) : "";
-    if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
+  const onlyAtivoToggle =
+    parsed.data.ativo !== undefined &&
+    parsed.data.nome === undefined &&
+    parsed.data.telefone_whatsapp === undefined &&
+    parsed.data.origem_inicial === undefined &&
+    parsed.data.email === undefined &&
+    parsed.data.observacoes === undefined;
+
+  const updateData: Record<string, unknown> = {};
+  if (onlyAtivoToggle) {
+    updateData.ativo = parsed.data.ativo;
+  } else {
+    if (!parsed.data.nome || !parsed.data.origem_inicial) {
       return NextResponse.json(
-        {
-          error:
-            "Informe um WhatsApp válido (DDD ou +código do país, 10 a 15 dígitos).",
-        },
+        { error: "Informe nome e origem do cliente." },
         { status: 400 }
       );
     }
-    phoneDisplay = isInternationalPhone(rawTel) ? `+${phoneNorm}` : rawTel;
+    const isSemContato = Boolean(parsed.data.sem_contato);
+    let phoneNorm: string | null = null;
+    let phoneDisplay = "";
+    if (!isSemContato) {
+      const rawTel = (parsed.data.telefone_whatsapp ?? "").trim();
+      phoneNorm = rawTel ? normalizePhoneBR(rawTel) : "";
+      if (!/^[0-9]{10,15}$/.test(phoneNorm)) {
+        return NextResponse.json(
+          {
+            error:
+              "Informe um WhatsApp válido (DDD ou +código do país, 10 a 15 dígitos).",
+          },
+          { status: 400 }
+        );
+      }
+      phoneDisplay = isInternationalPhone(rawTel) ? `+${phoneNorm}` : rawTel;
+    }
+    updateData.nome = parsed.data.nome;
+    updateData.telefone_whatsapp = phoneDisplay;
+    updateData.telefone_normalizado = phoneNorm;
+    updateData.sem_contato = isSemContato;
+    updateData.email = parsed.data.email ? parsed.data.email : null;
+    updateData.origem_inicial = parsed.data.origem_inicial;
+    updateData.observacoes = parsed.data.observacoes ? parsed.data.observacoes : null;
+    if (parsed.data.ativo !== undefined) {
+      updateData.ativo = parsed.data.ativo;
+    }
   }
 
   const supabase = await createClient();
+  const { data: before } = await supabase
+    .from("clientes")
+    .select("nome, telefone_whatsapp, origem_inicial, ativo")
+    .eq("id", id)
+    .eq("barbearia_id", ctx.barbearia.id)
+    .maybeSingle();
+
   const { data: updated, error } = await supabase
     .from("clientes")
-    .update({
-      nome: parsed.data.nome,
-      telefone_whatsapp: phoneDisplay,
-      telefone_normalizado: phoneNorm,
-      sem_contato: isSemContato,
-      email: parsed.data.email ? parsed.data.email : null,
-      origem_inicial: parsed.data.origem_inicial,
-      observacoes: parsed.data.observacoes ? parsed.data.observacoes : null,
-    })
+    .update(updateData)
     .eq("id", id)
     .eq("barbearia_id", ctx.barbearia.id)
     .select(
-      "id, nome, email, telefone_whatsapp, origem_inicial, observacoes"
+      "id, nome, email, telefone_whatsapp, ativo, origem_inicial, observacoes"
     )
     .maybeSingle();
 
@@ -191,6 +222,32 @@ export async function PATCH(
       { status: 404 }
     );
   }
+
+  await supabase.from("audit_logs").insert({
+    barbearia_id: ctx.barbearia.id,
+    usuario_id: ctx.userId,
+    entidade: "clientes",
+    entidade_id: id,
+    acao:
+      parsed.data.ativo !== undefined && before && before.ativo !== parsed.data.ativo
+        ? parsed.data.ativo
+          ? "cliente_reativado"
+          : "cliente_arquivado"
+        : "cliente_editado",
+    antes: before ?? null,
+    depois: {
+      nome: updated.nome,
+      telefone_whatsapp: updated.telefone_whatsapp,
+      origem_inicial: updated.origem_inicial,
+      ativo: (updated as { ativo?: boolean }).ativo,
+    },
+    motivo:
+      parsed.data.ativo === false
+        ? "Cliente arquivado pelo administrador"
+        : parsed.data.ativo === true && before?.ativo === false
+          ? "Cliente reativado pelo administrador"
+          : "Cadastro atualizado",
+  });
 
   return NextResponse.json({ cliente: updated });
 }

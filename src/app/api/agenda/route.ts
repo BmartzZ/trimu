@@ -83,7 +83,6 @@ export async function GET(request: Request) {
     .from("barbeiros")
     .select("*")
     .eq("barbearia_id", ctx.barbearia.id)
-    .eq("ativo", true)
     .order("ordem", { ascending: true });
 
   if (!isDono && ctx.barbeiro) {
@@ -164,6 +163,12 @@ export async function GET(request: Request) {
     };
   });
 
+  // #9: Exibe barbeiros ativos + inativos que tenham atendimento no período consultado
+  const idsComAtendimento = new Set(normalizedAgs.map((a) => a.barbeiro_id));
+  const barbeirosVisiveis = ((barbeiros ?? []) as Barbeiro[]).filter(
+    (b) => b.ativo || idsComAtendimento.has(b.id)
+  );
+
   return NextResponse.json({
     modo,
     dataRef,
@@ -171,7 +176,7 @@ export async function GET(request: Request) {
     endDate,
     fusoHorario: ctx.barbearia.fuso_horario,
     intervaloGradeMin: ctx.barbearia.intervalo_grade_min,
-    barbeiros: (barbeiros ?? []) as Barbeiro[],
+    barbeiros: barbeirosVisiveis,
     servicos: (servicos ?? []) as Servico[],
     horariosLoja: (horariosLoja ?? []) as HorarioBarbearia[],
     horariosBarbeiros: (horariosBarbeiros ?? []) as HorarioBarbeiro[],

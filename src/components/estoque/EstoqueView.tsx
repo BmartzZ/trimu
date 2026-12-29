@@ -460,6 +460,12 @@ export function EstoqueView() {
                       <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-muted">
                         {item.tipo === "bebida" ? "Bebida" : "Produto"}
                       </span>
+                      {item.tipo === "produto" && custoCent === 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 text-[10px] font-bold text-warning-ink">
+                          <AlertTriangle className="h-3 w-3" />
+                          Sem custo
+                        </span>
+                      )}
                       {semEstoque ? (
                         <span className="inline-flex items-center gap-1 rounded-md border border-danger-border bg-danger-bg px-2 py-0.5 text-[10px] font-bold text-danger-ink">
                           <AlertTriangle className="h-3 w-3" />

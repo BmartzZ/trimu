@@ -82,7 +82,6 @@ export function AgendaView({
   const [dataRef, setDataRef] = useState(initialDate);
   const [barbeiroFiltro, setBarbeiroFiltro] = useState<string>("todos");
   const [mobileBarbeiroId, setMobileBarbeiroId] = useState<string>("");
-  const [barberPage, setBarberPage] = useState<number>(1);
 
   const [payload, setPayload] = useState<AgendaPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -185,20 +184,8 @@ export function AgendaView({
     return payload.barbeiros.filter((b) => b.id === barbeiroFiltro);
   }, [payload, isDono, barbeiroFiltro]);
 
-  // Paginação desktop: no máximo 4 barbeiros lado a lado quando em "Todos"
-  const BARBEIROS_POR_PAGINA = 4;
-  const totalBarberPages = Math.max(
-    1,
-    Math.ceil(barbeirosExibidos.length / BARBEIROS_POR_PAGINA)
-  );
-  const currentBarberPage = Math.min(barberPage, totalBarberPages);
-  const pageStartIdx = (currentBarberPage - 1) * BARBEIROS_POR_PAGINA;
-  const barbeirosPaginaDesktop = barbeirosExibidos.slice(
-    pageStartIdx,
-    pageStartIdx + BARBEIROS_POR_PAGINA
-  );
-  const showDesktopPagination =
-    barbeiroFiltro === "todos" && totalBarberPages > 1;
+  // S5: no desktop exibe todos os barbeiros lado a lado com rolagem horizontal (sem Página 1 / 2)
+  const barbeirosDesktop = barbeirosExibidos;
 
   const barbeiroMap = useMemo(() => {
     const m = new Map<string, Barbeiro>();
@@ -735,7 +722,6 @@ export function AgendaView({
               type="button"
               onClick={() => {
                 setBarbeiroFiltro("todos");
-                setBarberPage(1);
               }}
               className={`h-9 shrink-0 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
                 barbeiroFiltro === "todos"
@@ -752,7 +738,6 @@ export function AgendaView({
                 onClick={() => {
                   setBarbeiroFiltro(b.id);
                   setMobileBarbeiroId(b.id);
-                  setBarberPage(1);
                 }}
                 className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
                   barbeiroFiltro === b.id
@@ -847,8 +832,13 @@ export function AgendaView({
                       {getInitials(target.nome)}
                     </span>
                     <div>
-                      <p className="text-sm font-bold text-ink">
-                        {target.apelido || target.nome}
+                      <p className="text-sm font-bold text-ink flex items-center gap-1.5">
+                        <span>{target.apelido || target.nome}</span>
+                        {!target.ativo && (
+                          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Inativo
+                          </span>
+                        )}
                       </p>
                       <p className="text-xs text-ink-muted">
                         Toque em um horário livre para encaixe
@@ -861,93 +851,24 @@ export function AgendaView({
             })()}
           </div>
 
-          {/* Barra de paginação desktop (quando > 4 barbeiros em "Todos") */}
-          {showDesktopPagination && (
-            <div className="hidden items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-2.5 shadow-calm lg:flex">
-              <p className="text-xs text-ink-muted tabular-nums">
-                Exibindo{" "}
-                <strong className="text-ink">
-                  {pageStartIdx + 1}–
-                  {Math.min(
-                    pageStartIdx + BARBEIROS_POR_PAGINA,
-                    barbeirosExibidos.length
-                  )}
-                </strong>{" "}
-                de{" "}
-                <strong className="text-ink">{barbeirosExibidos.length}</strong>{" "}
-                barbeiros
-              </p>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={currentBarberPage === 1}
-                  onClick={() =>
-                    setBarberPage((p) => Math.max(1, Math.min(p, totalBarberPages) - 1))
-                  }
-                  aria-label="Página anterior de barbeiros"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-input text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-
-                {Array.from({ length: totalBarberPages }, (_, idx) => {
-                  const pageNum = idx + 1;
-                  const active = pageNum === currentBarberPage;
-                  return (
-                    <button
-                      key={pageNum}
-                      type="button"
-                      onClick={() => setBarberPage(pageNum)}
-                      className={`h-8 rounded-lg border px-3 text-xs font-semibold tabular-nums transition cursor-pointer ${
-                        active
-                          ? "border-accent/50 bg-accent-soft text-accent-ink"
-                          : "border-border-subtle bg-input text-ink-muted hover:bg-surface-muted hover:text-ink"
-                      }`}
-                    >
-                      Página {pageNum}
-                    </button>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  disabled={currentBarberPage === totalBarberPages}
-                  onClick={() =>
-                    setBarberPage((p) =>
-                      Math.min(totalBarberPages, Math.max(1, p) + 1)
-                    )
-                  }
-                  aria-label="Próxima página de barbeiros"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-input text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Visão desktop (máximo 4 colunas lado a lado) */}
+          {/* Visão desktop: todos os barbeiros lado a lado com rolagem horizontal (S5) */}
           <div
-            key={showDesktopPagination ? `p-${currentBarberPage}` : "all"}
-            className={`animate-trimu-fade hidden gap-4 lg:grid ${
-              barbeirosPaginaDesktop.length === 1
-                ? "grid-cols-1"
-                : barbeirosPaginaDesktop.length === 2
-                  ? "grid-cols-2"
-                  : barbeirosPaginaDesktop.length === 3
-                    ? "grid-cols-3"
-                    : "grid-cols-4"
+            className={`animate-trimu-fade hidden lg:flex gap-4 overflow-x-auto pb-2 ${
+              barbeirosDesktop.length <= 4 ? "" : "snap-x snap-mandatory"
             }`}
           >
-            {barbeirosPaginaDesktop.map((b) => {
+            {barbeirosDesktop.map((b) => {
               const count = payload.agendamentos.filter(
                 (a) => a.barbeiro_id === b.id && a.status !== "cancelado"
               ).length;
               return (
                 <div
                   key={b.id}
-                  className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm space-y-3"
+                  className={`rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-calm space-y-3 ${
+                    barbeirosDesktop.length <= 4
+                      ? "min-w-0 flex-1"
+                      : "w-[285px] shrink-0 snap-start"
+                  } ${!b.ativo ? "opacity-85" : ""}`}
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -957,9 +878,16 @@ export function AgendaView({
                       >
                         {getInitials(b.nome)}
                       </span>
-                      <p className="truncate text-sm font-bold text-ink">
-                        {b.apelido || b.nome}
-                      </p>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-ink">
+                          {b.apelido || b.nome}
+                        </p>
+                        {!b.ativo && (
+                          <span className="inline-block rounded bg-surface-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Inativo
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <span className="shrink-0 rounded-lg bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-muted">
                       {count}

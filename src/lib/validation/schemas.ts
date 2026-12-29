@@ -72,6 +72,7 @@ export const servicoSchema = z.object({
   duracao_min: z.coerce.number().int().min(0).max(480),
   preco_centavos: z.coerce.number().int().min(0, "O preço não pode ser negativo."),
   preco_custo: z.coerce.number().min(0, "O custo não pode ser negativo.").optional().default(0),
+  comissao_valor_fixo: z.coerce.number().min(0, "A comissão fixa não pode ser negativa.").nullable().optional(),
   estoque_minimo: z.coerce.number().int().min(0).optional().default(0),
   controlar_estoque: z.boolean().optional().default(false),
   disponivel_online: z.boolean(),

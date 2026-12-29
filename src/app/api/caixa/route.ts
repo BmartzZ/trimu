@@ -38,29 +38,48 @@ async function computeDiaCaixa(
 ) {
   const { startIso, endIso } = getUtcRangeForLocalDate(dataStr, fuso);
 
-  const [{ data: agsData, error: agsErr }, { data: barbData }, { data: fechData }] =
-    await Promise.all([
-      supabase
-        .from("agendamentos")
-        .select(
-          "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, valor_tabela, desconto, gorjeta, gorjeta_forma, forma_pagamento, motivo_ajuste, obs_comanda, status, cliente:clientes(nome), extras:agendamento_extras(id, descricao, tipo_item, quantidade, valor_centavos, comissao_centavos)"
-        )
-        .eq("barbearia_id", barbeariaId)
-        .eq("status", "concluido")
-        .gte("inicio", startIso)
-        .lt("inicio", endIso)
-        .order("inicio", { ascending: true }),
-      supabase
-        .from("barbeiros")
-        .select("id, nome, apelido")
-        .eq("barbearia_id", barbeariaId),
-      supabase
-        .from("fechamentos_caixa")
-        .select("*")
-        .eq("barbearia_id", barbeariaId)
-        .eq("data", dataStr)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: agsData, error: agsErr },
+    { data: barbData },
+    { data: fechData },
+    { data: cfgClube },
+    { data: clubeData },
+  ] = await Promise.all([
+    supabase
+      .from("agendamentos")
+      .select(
+        "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, valor_tabela, desconto, gorjeta, gorjeta_forma, forma_pagamento, motivo_ajuste, obs_comanda, status, cliente:clientes(nome), extras:agendamento_extras(id, descricao, tipo_item, quantidade, valor_centavos, comissao_centavos)"
+      )
+      .eq("barbearia_id", barbeariaId)
+      .eq("status", "concluido")
+      .gte("inicio", startIso)
+      .lt("inicio", endIso)
+      .order("inicio", { ascending: true }),
+    supabase
+      .from("barbeiros")
+      .select("id, nome, apelido")
+      .eq("barbearia_id", barbeariaId),
+    supabase
+      .from("fechamentos_caixa")
+      .select("*")
+      .eq("barbearia_id", barbeariaId)
+      .eq("data", dataStr)
+      .maybeSingle(),
+    supabase
+      .from("configuracoes_barbearia")
+      .select("clube_ativo")
+      .eq("barbearia_id", barbeariaId)
+      .maybeSingle(),
+    supabase
+      .from("assinaturas_clube")
+      .select(
+        "id, data_pagamento, valor_pago, forma_pagamento, status, created_at, barbeiro_vendedor_id, cliente:clientes(nome), plano:planos_clube(nome)"
+      )
+      .eq("barbearia_id", barbeariaId)
+      .eq("data_pagamento", dataStr)
+      .neq("status", "cancelada")
+      .order("created_at", { ascending: true }),
+  ]);
 
   if (agsErr) {
     throw new Error(agsErr.message);
@@ -104,6 +123,7 @@ async function computeDiaCaixa(
   let servicosCentavos = 0;
   let produtosCentavos = 0;
   let bebidasCentavos = 0;
+  let clubeCentavos = 0;
   let gorjetasCentavos = 0;
   let totalRecebidoCentavos = 0;
   let totalDescontosCentavos = 0;
@@ -145,8 +165,22 @@ async function computeDiaCaixa(
     );
     const gorjCent = Math.round(Number(a.gorjeta ?? 0) * 100);
 
-    // Rateio de receita líquida entre serviços, produtos e bebidas
-    if (tabelaCent > 0 && pagoCent < tabelaCent) {
+    // #3/#8: Alocação correta por comanda (visita_clube quita produtos/bebidas primeiro; serviço = R$ 0,00)
+    const extrasBruto = valProdBruto + valBebBruto;
+    if (a.motivo_ajuste === "visita_clube" && pagoCent < tabelaCent) {
+      const pagoExtras = Math.min(pagoCent, extrasBruto);
+      const pagoServ = Math.max(0, pagoCent - pagoExtras);
+      if (extrasBruto > 0 && pagoExtras < extrasBruto) {
+        const b = Math.round((valBebBruto * pagoExtras) / extrasBruto);
+        const p = Math.max(0, pagoExtras - b);
+        produtosCentavos += p;
+        bebidasCentavos += b;
+      } else {
+        produtosCentavos += valProdBruto;
+        bebidasCentavos += valBebBruto;
+      }
+      servicosCentavos += pagoServ;
+    } else if (tabelaCent > 0 && pagoCent < tabelaCent) {
       const fator = pagoCent / tabelaCent;
       const p = Math.round(valProdBruto * fator);
       const b = Math.round(valBebBruto * fator);
@@ -203,6 +237,32 @@ async function computeDiaCaixa(
     };
   });
 
+  // #2: Soma mensalidades do Clube pagas nesta data ao Caixa diário!
+  const clubeAtivo = Boolean(cfgClube?.clube_ativo ?? false);
+  const pagamentosClube = (clubeAtivo ? (clubeData ?? []) : []).map((a) => {
+    const cli = Array.isArray(a.cliente) ? a.cliente[0] : a.cliente;
+    const pl = Array.isArray(a.plano) ? a.plano[0] : a.plano;
+    const valCent = Math.round(Number(a.valor_pago ?? 0) * 100);
+    const forma = toFormaPagamentoComanda(a.forma_pagamento);
+    if (valCent > 0) {
+      clubeCentavos += valCent;
+      totalRecebidoCentavos += valCent;
+      esperadoPorForma[forma] += valCent;
+      qtdPorForma[forma] += 1;
+    }
+    return {
+      id: a.id as string,
+      cliente_nome: (cli as { nome?: string } | null)?.nome ?? "Cliente",
+      plano_nome: (pl as { nome?: string } | null)?.nome ?? "Plano Clube",
+      vendedor_nome: a.barbeiro_vendedor_id
+        ? (barbMap.get(a.barbeiro_vendedor_id as string) ?? "—")
+        : "Barbearia / Dono",
+      valor_pago_centavos: valCent,
+      forma,
+      created_at: a.created_at as string,
+    };
+  });
+
   const porForma = FORMAS_PAGAMENTO_COMANDA.map((f) => ({
     forma: f.value,
     label: f.label,
@@ -228,6 +288,8 @@ async function computeDiaCaixa(
       servicos_centavos: servicosCentavos,
       produtos_centavos: produtosCentavos,
       bebidas_centavos: bebidasCentavos,
+      clube_centavos: clubeCentavos,
+      clube_qtd: pagamentosClube.length,
       gorjetas_centavos: gorjetasCentavos,
       total_descontos_centavos: totalDescontosCentavos,
       comandas_zeradas_qtd: comandasZeradasQtd,
@@ -236,6 +298,7 @@ async function computeDiaCaixa(
     esperadoPorForma,
     porForma,
     comandas,
+    pagamentosClube,
     conferencia: fechData
       ? {
           id: fechData.id as string,

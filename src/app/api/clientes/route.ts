@@ -39,23 +39,38 @@ export async function GET(request: Request) {
   const qDigits = onlyDigits(q);
   const filtro = searchParams.get("filtro") ?? "todos";
   const origemFiltro = searchParams.get("origem") ?? "todas";
+  const statusAtivo = searchParams.get("statusAtivo") ?? "ativos"; // 'ativos' | 'arquivados' | 'todos'
 
   const supabase = await createClient();
-  const [{ data: clientesData }, { data: visitsData }] = await Promise.all([
-    supabase
+  const [{ data: clientesData, error: clientesErr }, { data: visitsData }] =
+    await Promise.all([
+      supabase
+        .from("clientes")
+        .select(
+          "id, nome, email, telefone_whatsapp, telefone_normalizado, sem_contato, ativo, origem_inicial, observacoes, created_at"
+        )
+        .eq("barbearia_id", ctx.barbearia.id)
+        .order("nome", { ascending: true }),
+      supabase
+        .from("agendamentos")
+        .select("cliente_id, inicio, valor_total_centavos, servico_nome_snapshot, barbeiro:barbeiros(nome, apelido)")
+        .eq("barbearia_id", ctx.barbearia.id)
+        .eq("status", "concluido")
+        .order("inicio", { ascending: true }),
+    ]);
+
+  let clientesRows = clientesData;
+  if (clientesErr && (clientesErr.message ?? "").includes("ativo")) {
+    // Fallback temporário antes da migration 0020 ser aplicada
+    const fallback = await supabase
       .from("clientes")
       .select(
         "id, nome, email, telefone_whatsapp, telefone_normalizado, sem_contato, origem_inicial, observacoes, created_at"
       )
       .eq("barbearia_id", ctx.barbearia.id)
-      .order("nome", { ascending: true }),
-    supabase
-      .from("agendamentos")
-      .select("cliente_id, inicio, valor_total_centavos, servico_nome_snapshot, barbeiro:barbeiros(nome, apelido)")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .eq("status", "concluido")
-      .order("inicio", { ascending: true }),
-  ]);
+      .order("nome", { ascending: true });
+    clientesRows = (fallback.data ?? []).map((c) => ({ ...c, ativo: true }));
+  }
 
   const statsMap = new Map<
     string,
@@ -97,7 +112,7 @@ export async function GET(request: Request) {
   const nowMs = Date.now();
   const limitSumido = ctx.barbearia.dias_cliente_sumido;
 
-  const todos = (clientesData ?? []).map((c) => {
+  const todosRaw = (clientesRows ?? []).map((c) => {
     const st = statsMap.get(c.id);
     const diasSemVoltar = st
       ? Math.floor((nowMs - new Date(st.ultimaVisita).getTime()) / 86_400_000)
@@ -121,6 +136,7 @@ export async function GET(request: Request) {
       telefone_whatsapp: c.telefone_whatsapp,
       telefone_normalizado: (c.telefone_normalizado as string | null) ?? null,
       sem_contato: Boolean((c as { sem_contato?: boolean }).sem_contato),
+      ativo: (c as { ativo?: boolean }).ativo !== false,
       origem_inicial: c.origem_inicial as OrigemCliente,
       observacoes: (c.observacoes as string | null) ?? null,
       total_visitas: st?.totalVisitas ?? 0,
@@ -133,11 +149,20 @@ export async function GET(request: Request) {
     };
   });
 
+  const arquivadosQtd = todosRaw.filter((c) => !c.ativo).length;
+  const todos =
+    statusAtivo === "arquivados"
+      ? todosRaw.filter((c) => !c.ativo)
+      : statusAtivo === "todos"
+        ? todosRaw
+        : todosRaw.filter((c) => c.ativo);
+
   const contadores = {
     todos: todos.length,
     sumidos: todos.filter((c) => c.status_retencao === "sumido").length,
     recorrentes: todos.filter((c) => c.status_retencao === "recorrente").length,
     novos: todos.filter((c) => c.status_retencao === "novo").length,
+    arquivados: arquivadosQtd,
   };
 
   const filtrados = todos.filter((c) => {

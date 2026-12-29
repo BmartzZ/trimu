@@ -504,7 +504,7 @@ export function ModalEncaixe({
               className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              Confirmar encaixe
+              {saving ? "Salvando..." : "Confirmar encaixe"}
             </button>
           </div>
         </form>

@@ -43,6 +43,10 @@ export async function POST(request: Request) {
       duracao_min: d.duracao_min,
       preco_centavos: d.preco_centavos,
       preco_custo: d.tipo === "servico" ? 0 : Number((d.preco_custo ?? 0).toFixed(2)),
+      comissao_valor_fixo:
+        d.tipo === "produto" && d.comissao_valor_fixo !== null && d.comissao_valor_fixo !== undefined
+          ? Number(d.comissao_valor_fixo.toFixed(2))
+          : null,
       estoque_minimo: d.tipo === "servico" ? 0 : d.estoque_minimo ?? 0,
       controlar_estoque: d.tipo === "servico" ? false : Boolean(d.controlar_estoque),
       disponivel_online: d.tipo === "servico" ? d.disponivel_online : false,

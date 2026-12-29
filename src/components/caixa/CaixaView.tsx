@@ -33,11 +33,22 @@ interface CaixaPayload {
     servicos_centavos: number;
     produtos_centavos: number;
     bebidas_centavos: number;
+    clube_centavos?: number;
+    clube_qtd?: number;
     gorjetas_centavos: number;
     total_descontos_centavos: number;
     comandas_zeradas_qtd: number;
     comandas_desconto_qtd: number;
   };
+  pagamentosClube?: {
+    id: string;
+    cliente_nome: string;
+    plano_nome: string;
+    vendedor_nome: string;
+    valor_pago_centavos: number;
+    forma: FormaPagamentoComanda;
+    created_at: string;
+  }[];
   esperadoPorForma: MapaValoresCaixa;
   porForma: {
     forma: FormaPagamentoComanda;
@@ -95,15 +106,16 @@ export function CaixaView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // #10: Dias ainda não conferidos começam com campos vazios (não pré-preenchidos com o esperado!)
   const [conferidoInputs, setConferidoInputs] = useState<Record<FormaPagamentoComanda, string>>({
-    pix: "0,00",
-    credito: "0,00",
-    debito: "0,00",
-    dinheiro: "0,00",
-    vale_presente: "0,00",
-    outro: "0,00",
+    pix: "",
+    credito: "",
+    debito: "",
+    dinheiro: "",
+    vale_presente: "",
+    outro: "",
   });
-  const [gorjetaInput, setGorjetaInput] = useState("0,00");
+  const [gorjetaInput, setGorjetaInput] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -125,32 +137,30 @@ export function CaixaView({
       const p = json as CaixaPayload;
       setPayload(p);
 
-      const nextInputs: Record<FormaPagamentoComanda, string> = {
-        pix: centToInput(
-          p.conferencia?.valores_conferidos?.pix ?? p.esperadoPorForma.pix
-        ),
-        credito: centToInput(
-          p.conferencia?.valores_conferidos?.credito ?? p.esperadoPorForma.credito
-        ),
-        debito: centToInput(
-          p.conferencia?.valores_conferidos?.debito ?? p.esperadoPorForma.debito
-        ),
-        dinheiro: centToInput(
-          p.conferencia?.valores_conferidos?.dinheiro ?? p.esperadoPorForma.dinheiro
-        ),
-        vale_presente: centToInput(
-          p.conferencia?.valores_conferidos?.vale_presente ??
-            p.esperadoPorForma.vale_presente
-        ),
-        outro: centToInput(
-          p.conferencia?.valores_conferidos?.outro ?? p.esperadoPorForma.outro
-        ),
-      };
+      const nextInputs: Record<FormaPagamentoComanda, string> = p.conferencia
+        ? {
+            pix: centToInput(p.conferencia.valores_conferidos?.pix ?? 0),
+            credito: centToInput(p.conferencia.valores_conferidos?.credito ?? 0),
+            debito: centToInput(p.conferencia.valores_conferidos?.debito ?? 0),
+            dinheiro: centToInput(p.conferencia.valores_conferidos?.dinheiro ?? 0),
+            vale_presente: centToInput(
+              p.conferencia.valores_conferidos?.vale_presente ?? 0
+            ),
+            outro: centToInput(p.conferencia.valores_conferidos?.outro ?? 0),
+          }
+        : {
+            pix: "",
+            credito: "",
+            debito: "",
+            dinheiro: "",
+            vale_presente: "",
+            outro: "",
+          };
       setConferidoInputs(nextInputs);
       setGorjetaInput(
-        centToInput(
-          p.conferencia?.valores_conferidos?.gorjetas ?? p.resumo.gorjetas_centavos
-        )
+        p.conferencia
+          ? centToInput(p.conferencia.valores_conferidos?.gorjetas ?? 0)
+          : ""
       );
       setObservacoes(p.conferencia?.observacoes ?? "");
     } catch {
@@ -177,35 +187,37 @@ export function CaixaView({
         }
         const p = json as CaixaPayload;
         setPayload(p);
-        setConferidoInputs({
-          pix: centToInput(
-            p.conferencia?.valores_conferidos?.pix ?? p.esperadoPorForma.pix
-          ),
-          credito: centToInput(
-            p.conferencia?.valores_conferidos?.credito ??
-              p.esperadoPorForma.credito
-          ),
-          debito: centToInput(
-            p.conferencia?.valores_conferidos?.debito ??
-              p.esperadoPorForma.debito
-          ),
-          dinheiro: centToInput(
-            p.conferencia?.valores_conferidos?.dinheiro ??
-              p.esperadoPorForma.dinheiro
-          ),
-          vale_presente: centToInput(
-            p.conferencia?.valores_conferidos?.vale_presente ??
-              p.esperadoPorForma.vale_presente
-          ),
-          outro: centToInput(
-            p.conferencia?.valores_conferidos?.outro ?? p.esperadoPorForma.outro
-          ),
-        });
+        setConferidoInputs(
+          p.conferencia
+            ? {
+                pix: centToInput(p.conferencia.valores_conferidos?.pix ?? 0),
+                credito: centToInput(
+                  p.conferencia.valores_conferidos?.credito ?? 0
+                ),
+                debito: centToInput(
+                  p.conferencia.valores_conferidos?.debito ?? 0
+                ),
+                dinheiro: centToInput(
+                  p.conferencia.valores_conferidos?.dinheiro ?? 0
+                ),
+                vale_presente: centToInput(
+                  p.conferencia.valores_conferidos?.vale_presente ?? 0
+                ),
+                outro: centToInput(p.conferencia.valores_conferidos?.outro ?? 0),
+              }
+            : {
+                pix: "",
+                credito: "",
+                debito: "",
+                dinheiro: "",
+                vale_presente: "",
+                outro: "",
+              }
+        );
         setGorjetaInput(
-          centToInput(
-            p.conferencia?.valores_conferidos?.gorjetas ??
-              p.resumo.gorjetas_centavos
-          )
+          p.conferencia
+            ? centToInput(p.conferencia.valores_conferidos?.gorjetas ?? 0)
+            : ""
         );
         setObservacoes(p.conferencia?.observacoes ?? "");
         setError(null);
@@ -245,6 +257,20 @@ export function CaixaView({
 
   async function handleSalvarConferencia() {
     if (!payload) return;
+    // #10: Exige preencher ao menos as formas que têm valor esperado (ou todas com 0,00)
+    const pendentes = payload.porForma.filter(
+      (r) => r.esperado_centavos > 0 && conferidoInputs[r.forma].trim() === ""
+    );
+    if (pendentes.length > 0) {
+      setError(
+        `Digite o valor conferido para: ${pendentes.map((p) => p.label).join(", ")}.`
+      );
+      return;
+    }
+    if (payload.resumo.gorjetas_centavos > 0 && gorjetaInput.trim() === "") {
+      setError("Digite o valor conferido de Gorjetas (ou 0,00).");
+      return;
+    }
     setSaving(true);
     setError(null);
     setSavedMsg(null);
@@ -378,6 +404,14 @@ export function CaixaView({
                   <span className="text-ink-muted">Bebidas</span>
                   <strong className="text-ink">{formatBRL(payload.resumo.bebidas_centavos)}</strong>
                 </div>
+                {(payload.resumo.clube_centavos ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-accent-ink font-medium">Clube</span>
+                    <strong className="text-accent-ink">
+                      {formatBRL(payload.resumo.clube_centavos ?? 0)}
+                    </strong>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -464,6 +498,7 @@ export function CaixaView({
                                 [row.forma]: e.target.value,
                               }))
                             }
+                            placeholder="Digite..."
                             aria-label={`Valor conferido ${row.label}`}
                             className="h-9 w-28 sm:w-32 rounded-lg border border-border-subtle bg-input px-2.5 text-right text-xs font-bold tabular-nums focus:border-accent focus:outline-none"
                           />
@@ -498,6 +533,7 @@ export function CaixaView({
                         inputMode="decimal"
                         value={gorjetaInput}
                         onChange={(e) => setGorjetaInput(e.target.value)}
+                        placeholder="Digite..."
                         aria-label="Gorjetas conferidas"
                         className="h-9 w-28 sm:w-32 rounded-lg border border-info-border bg-input px-2.5 text-right text-xs font-bold tabular-nums focus:border-accent focus:outline-none"
                       />
@@ -569,6 +605,44 @@ export function CaixaView({
               </button>
             </div>
           </section>
+
+          {/* #2: Mensalidades do Clube recebidas no dia */}
+          {(payload.pagamentosClube?.length ?? 0) > 0 && (
+            <section className="rounded-2xl border border-accent/35 bg-surface overflow-hidden">
+              <div className="border-b border-border-subtle px-4 py-3.5 sm:px-6">
+                <h2 className="font-bold text-ink">
+                  Mensalidades do Clube recebidas ({payload.pagamentosClube!.length})
+                </h2>
+              </div>
+              <div className="divide-y divide-border-subtle">
+                {payload.pagamentosClube!.map((pc) => (
+                  <div
+                    key={pc.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-ink">
+                          Clube
+                        </span>
+                        <span className="font-semibold text-sm text-ink">
+                          {pc.cliente_nome}
+                        </span>
+                        <span className="text-ink-muted">· {pc.plano_nome}</span>
+                      </div>
+                      <p className="mt-0.5 text-ink-muted">
+                        Vendedor: {pc.vendedor_nome} ·{" "}
+                        {getFormaPagamentoComandaLabel(pc.forma)}
+                      </p>
+                    </div>
+                    <strong className="text-sm font-bold tabular-nums text-success-ink">
+                      {formatBRL(pc.valor_pago_centavos)}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Lista de comandas do dia */}
           <section className="rounded-2xl border border-border-subtle bg-surface overflow-hidden">

@@ -58,8 +58,21 @@ export async function PATCH(
         { status: 500 }
       );
     }
+    if (msg.includes("agendamento_eventos_tipo_check")) {
+      return NextResponse.json(
+        {
+          error:
+            "Banco pendente de atualização (execute a migration 0020_ajustes_jessica.sql no Supabase).",
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
-      { error: "Não foi possível salvar a nota da comanda." },
+      {
+        error: `Não foi possível salvar a nota da comanda.${
+          process.env.NODE_ENV !== "production" ? ` (${msg})` : ""
+        }`,
+      },
       { status: 400 }
     );
   }

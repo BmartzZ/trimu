@@ -96,7 +96,7 @@ export async function GET(request: Request) {
   let agsQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, gorjeta, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome), extras:agendamento_extras(*), pagamentos:pagamentos_comanda(forma, valor)"
+      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, gorjeta, motivo_ajuste, comissao_servico_pct_snapshot, comissao_extra_pct_snapshot, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, forma_pagamento, origem_cliente, concluido_em, cliente:clientes(nome), extras:agendamento_extras(*), pagamentos:pagamentos_comanda(forma, valor)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .eq("status", "concluido")
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
     supabase
       .from("assinaturas_clube")
       .select(
-        "id, status, data_pagamento, data_vencimento, barbeiro_vendedor_id, valor_pago, comissao_total_centavos, divisao_por_visitas_snapshot"
+        "id, status, data_pagamento, data_vencimento, barbeiro_vendedor_id, valor_pago, forma_pagamento, comissao_total_centavos, divisao_por_visitas_snapshot"
       )
       .eq("barbearia_id", ctx.barbearia.id)
       .neq("status", "cancelada")
@@ -373,12 +373,39 @@ export async function GET(request: Request) {
         0
       );
 
-      const total_servicos_centavos = itens.reduce(
-        (s, i) => s + i.preco_servico_centavos,
-        0
-      );
-      const total_extras_centavos = itens.reduce(
-        (s, i) => s + i.valor_extras_centavos,
+      const total_servicos_centavos = itens.reduce((s, i) => {
+        const servBruto = i.preco_servico_centavos ?? 0;
+        const extBruto = i.valor_extras_centavos ?? 0;
+        const tabela = servBruto + extBruto;
+        const pago = i.valor_total_centavos ?? 0;
+        const agMotivo = ags.find((a) => a.id === i.id)?.motivo_ajuste;
+        if (agMotivo === "visita_clube" && pago < tabela) {
+          const pagoExt = Math.min(pago, extBruto);
+          return s + Math.max(0, pago - pagoExt);
+        }
+        if (tabela > 0 && pago < tabela) {
+          const pagoExt = Math.round((extBruto * pago) / tabela);
+          return s + Math.max(0, pago - pagoExt);
+        }
+        return s + Math.max(0, pago - extBruto);
+      }, 0);
+      const total_extras_centavos = itens.reduce((s, i) => {
+        const servBruto = i.preco_servico_centavos ?? 0;
+        const extBruto = i.valor_extras_centavos ?? 0;
+        const tabela = servBruto + extBruto;
+        const pago = i.valor_total_centavos ?? 0;
+        const agMotivo = ags.find((a) => a.id === i.id)?.motivo_ajuste;
+        if (agMotivo === "visita_clube" && pago < tabela) {
+          return s + Math.min(pago, extBruto);
+        }
+        if (tabela > 0 && pago < tabela) {
+          return s + Math.round((extBruto * pago) / tabela);
+        }
+        return s + extBruto;
+      }, 0);
+      // #7: Total recebido soma o valor efetivamente pago nas comandas (bate 100% com o Caixa diário)
+      const faturamento_total_centavos = itens.reduce(
+        (s, i) => s + (i.valor_total_centavos ?? 0),
         0
       );
       const comissao_servicos_centavos = itens.reduce(
@@ -455,8 +482,7 @@ export async function GET(request: Request) {
         qtd_atendimentos: itens.length,
         total_servicos_centavos,
         total_extras_centavos,
-        faturamento_total_centavos:
-          total_servicos_centavos + total_extras_centavos,
+        faturamento_total_centavos,
         comissao_servicos_centavos,
         comissao_extras_centavos,
         clube_comissao_centavos,
@@ -485,6 +511,14 @@ export async function GET(request: Request) {
       };
     });
 
+  // #2 e #7: Inclui mensalidades do Clube pagas no período no Total recebido e Conferência de caixa
+  const clubeRecebidoPeriodoCentavos =
+    clubeAtivo && assinsClubeData
+      ? assinsClubeData
+          .filter((a) => a.data_pagamento >= inicio && a.data_pagamento <= fim)
+          .reduce((s, a) => s + Math.round(Number(a.valor_pago ?? 0) * 100), 0)
+      : 0;
+
   const totaisLoja = isDono
     ? {
         qtd_atendimentos: resumoPorBarbeiro.reduce(
@@ -499,10 +533,12 @@ export async function GET(request: Request) {
           (s, r) => s + r.total_extras_centavos,
           0
         ),
-        faturamento_total_centavos: resumoPorBarbeiro.reduce(
-          (s, r) => s + r.faturamento_total_centavos,
-          0
-        ),
+        clube_receita_centavos: clubeRecebidoPeriodoCentavos,
+        faturamento_total_centavos:
+          resumoPorBarbeiro.reduce(
+            (s, r) => s + r.faturamento_total_centavos,
+            0
+          ) + clubeRecebidoPeriodoCentavos,
         comissao_total_centavos: resumoPorBarbeiro.reduce(
           (s, r) => s + r.comissao_total_centavos,
           0
@@ -567,6 +603,26 @@ export async function GET(request: Request) {
       cur.qtd += 1;
       cur.valor += a.valor_total_centavos ?? 0;
       caixaPorFormaMap.set(key, cur);
+    }
+  }
+  if (clubeAtivo && assinsClubeData) {
+    for (const a of assinsClubeData) {
+      if (a.data_pagamento < inicio || a.data_pagamento > fim) continue;
+      const valCent = Math.round(Number(a.valor_pago ?? 0) * 100);
+      if (valCent <= 0) continue;
+      const f = (a as { forma_pagamento?: string }).forma_pagamento;
+      const legacyKey: FormaPagamento =
+        f === "credito"
+          ? "cartao_credito"
+          : f === "debito"
+            ? "cartao_debito"
+            : f === "pix" || f === "dinheiro" || f === "vale_presente"
+              ? (f as FormaPagamento)
+              : "outro";
+      const cur = caixaPorFormaMap.get(legacyKey) ?? { qtd: 0, valor: 0 };
+      cur.qtd += 1;
+      cur.valor += valCent;
+      caixaPorFormaMap.set(legacyKey, cur);
     }
   }
   const resumoCaixa = isDono

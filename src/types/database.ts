@@ -181,6 +181,8 @@ export interface AuditLog {
   id: string;
   barbearia_id: string;
   usuario_id: string | null;
+  usuario_nome_snapshot?: string | null;
+  usuario_email_snapshot?: string | null;
   entidade: string;
   entidade_id: string | null;
   acao: string;
@@ -288,6 +290,7 @@ export interface Servico {
   duracao_min: number;
   preco_centavos: number;
   preco_custo?: number;
+  comissao_valor_fixo?: number | null;
   estoque_atual?: number;
   estoque_minimo?: number;
   controlar_estoque?: boolean;
@@ -342,6 +345,7 @@ export interface Cliente {
   telefone_whatsapp: string;
   telefone_normalizado: string | null;
   sem_contato?: boolean;
+  ativo?: boolean;
   origem_inicial: OrigemCliente;
   observacoes: string | null;
 }

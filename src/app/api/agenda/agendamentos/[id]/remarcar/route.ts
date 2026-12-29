@@ -94,8 +94,21 @@ export async function POST(
         { status: 500 }
       );
     }
+    if (msg.includes("agendamento_eventos_tipo_check")) {
+      return NextResponse.json(
+        {
+          error:
+            "Banco pendente de atualização (execute a migration 0020_ajustes_jessica.sql no Supabase).",
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
-      { error: "Não foi possível remarcar este horário." },
+      {
+        error: `Não foi possível remarcar este horário.${
+          process.env.NODE_ENV !== "production" ? ` (${msg})` : ""
+        }`,
+      },
       { status: 400 }
     );
   }

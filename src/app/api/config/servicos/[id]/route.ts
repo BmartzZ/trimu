@@ -10,6 +10,7 @@ const partialServicoSchema = z.object({
   duracao_min: z.coerce.number().int().min(0).max(480).optional(),
   preco_centavos: z.coerce.number().int().min(0, "O preço não pode ser negativo.").optional(),
   preco_custo: z.coerce.number().min(0, "O custo não pode ser negativo.").optional(),
+  comissao_valor_fixo: z.coerce.number().min(0, "A comissão fixa não pode ser negativa.").nullable().optional(),
   estoque_minimo: z.coerce.number().int().min(0).optional(),
   controlar_estoque: z.boolean().optional(),
   disponivel_online: z.boolean().optional(),
@@ -59,6 +60,15 @@ export async function PATCH(
   if (d.preco_custo !== undefined) {
     updatePayload.preco_custo =
       d.tipo === "servico" ? 0 : Number(d.preco_custo.toFixed(2));
+  }
+  if (d.comissao_valor_fixo !== undefined) {
+    updatePayload.comissao_valor_fixo =
+      d.tipo === "servico" || d.tipo === "bebida" || d.comissao_valor_fixo === null
+        ? null
+        : Number(d.comissao_valor_fixo.toFixed(2));
+  }
+  if (d.tipo === "servico" || d.tipo === "bebida") {
+    updatePayload.comissao_valor_fixo = null;
   }
   if (d.estoque_minimo !== undefined) updatePayload.estoque_minimo = d.estoque_minimo;
   if (d.controlar_estoque !== undefined) {

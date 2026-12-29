@@ -1122,7 +1122,7 @@ export function PainelView({
                   <div className="rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-calm sm:px-5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-bold text-ink">
-                        Demonstrativo do lucro líquido (B9)
+                        Demonstrativo do lucro líquido
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         {payload.taxas.descontar_taxas_antes_comissao && (

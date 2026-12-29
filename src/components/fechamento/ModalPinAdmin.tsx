@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound, Loader2, X } from "lucide-react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+
+function formatRemaining(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${String(sec).padStart(2, "0")}`;
+}
 
 export function ModalPinAdmin({
   open,
@@ -11,6 +18,7 @@ export function ModalPinAdmin({
   confirmLabel = "Confirmar",
   busy = false,
   error,
+  bloqueadoAte,
   onClose,
   onConfirm,
 }: {
@@ -20,19 +28,36 @@ export function ModalPinAdmin({
   confirmLabel?: string;
   busy?: boolean;
   error?: string | null;
+  bloqueadoAte?: string | null;
   onClose: () => void;
   onConfirm: (payload: { pin: string; motivo: string }) => void;
 }) {
   const [pin, setPin] = useState("");
   const [motivo, setMotivo] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEscapeKey(open, onClose);
+
+  const targetMs = bloqueadoAte ? new Date(bloqueadoAte).getTime() : NaN;
+  const restanteMs =
+    open && !Number.isNaN(targetMs) ? Math.max(0, targetMs - nowMs) : 0;
+  const isBloqueado = restanteMs > 0;
+
+  // #13: Contagem regressiva ao vivo quando PIN estiver bloqueado
+  useEffect(() => {
+    if (!open || Number.isNaN(targetMs)) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, targetMs]);
 
   if (!open) return null;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isBloqueado) return;
     if (motivo.trim().length < 3) {
       setLocalError("Informe o motivo da alteração (mín. 3 caracteres).");
       return;
@@ -77,9 +102,11 @@ export function ModalPinAdmin({
           </button>
         </div>
 
-        {(localError || error) && (
+        {(localError || error || isBloqueado) && (
           <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-xs text-danger-ink">
-            {localError || error}
+            {isBloqueado
+              ? `PIN bloqueado temporariamente. Tente novamente em ${formatRemaining(restanteMs)}.`
+              : localError || error}
           </div>
         )}
 
@@ -93,13 +120,14 @@ export function ModalPinAdmin({
               rows={2}
               required
               minLength={3}
+              disabled={isBloqueado}
               value={motivo}
               onChange={(e) => {
                 setMotivo(e.target.value);
                 setLocalError(null);
               }}
               placeholder="Ex.: erro na forma de pagamento / cliente pediu ajuste"
-              className="w-full rounded-xl border border-border-subtle bg-input px-3 py-2 text-xs focus:border-accent focus:outline-none"
+              className="w-full rounded-xl border border-border-subtle bg-input px-3 py-2 text-xs focus:border-accent focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -113,6 +141,7 @@ export function ModalPinAdmin({
               inputMode="numeric"
               maxLength={4}
               required
+              disabled={isBloqueado}
               autoComplete="off"
               value={pin}
               onChange={(e) => {
@@ -120,7 +149,7 @@ export function ModalPinAdmin({
                 setLocalError(null);
               }}
               placeholder="••••"
-              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-center text-base font-bold tracking-[0.5em] tabular-nums focus:border-accent focus:outline-none"
+              className="h-11 w-full rounded-xl border border-border-subtle bg-input px-3.5 text-center text-base font-bold tracking-[0.5em] tabular-nums focus:border-accent focus:outline-none disabled:opacity-60"
             />
           </div>
 
@@ -134,11 +163,11 @@ export function ModalPinAdmin({
             </button>
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || isBloqueado}
               className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-bold text-on-accent hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
             >
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {confirmLabel}
+              {isBloqueado ? `Aguarde ${formatRemaining(restanteMs)}` : confirmLabel}
             </button>
           </div>
         </form>

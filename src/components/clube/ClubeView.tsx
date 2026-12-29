@@ -255,6 +255,27 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
     };
   }, []);
 
+  async function handleTogglePlanoAtivo(p: PlanoItem) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/clube/planos/${p.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ativo: !p.ativo }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Não foi possível atualizar o plano.");
+        return;
+      }
+      setPlanos((prev) =>
+        prev.map((item) => (item.id === p.id ? { ...item, ativo: !p.ativo } : item))
+      );
+    } catch {
+      setError("Erro de conexão ao atualizar plano.");
+    }
+  }
+
   async function saveConfig(patch: Partial<ClubeConfig>) {
     setSavingCfg(true);
     setError(null);
@@ -891,7 +912,13 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                       <p className="font-semibold text-ink">{p.nome}</p>
                       {!p.ativo && (
                         <span className="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-                          Inativo
+                          Arquivado
+                        </span>
+                      )}
+                      {p.servicos_incluidos.length === 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-warning-border bg-warning-bg px-2 py-0.5 text-[10px] font-bold text-warning-ink">
+                          <AlertTriangle className="h-3 w-3" />
+                          Sem serviços incluídos
                         </span>
                       )}
                     </div>
@@ -903,14 +930,23 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
                       {p.servicos_incluidos.length} serviço(s) incluído(s)
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openEditPlano(p)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Editar
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditPlano(p)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleTogglePlanoAtivo(p)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
+                    >
+                      {p.ativo ? "Arquivar" : "Reativar"}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1284,7 +1320,7 @@ export function ClubeView({ initialToday }: { initialToday: string }) {
               </button>
             </div>
             <p className="rounded-xl border border-info-border bg-info-bg/55 px-3 py-2 text-[11px] text-info-ink">
-              Regra 5.6: os novos <strong>{renovTarget.plano_validade_dias} dias</strong> sempre começam na <strong>data do novo pagamento</strong>.
+              Os novos <strong>{renovTarget.plano_validade_dias} dias</strong> sempre começam na <strong>data do novo pagamento</strong>.
             </p>
             <form onSubmit={handleRenovar} className="space-y-3">
               {renError && (

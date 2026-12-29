@@ -334,19 +334,10 @@ export async function GET(request: Request) {
   const concluidosPeriodo = agsPeriodo.filter((a) => a.status === "concluido");
   const prevConcluidos = agsPrevData ?? [];
 
-  const faturamentoServicosBruto = concluidosPeriodo.reduce(
-    (s, a) => s + a.preco_servico_centavos,
-    0
-  );
-  const faturamentoExtrasBruto = concluidosPeriodo.reduce(
-    (s, a) => s + (a.valor_extras_centavos ?? 0),
-    0
-  );
   const faturamentoTotal = concluidosPeriodo.reduce(
     (s, a) => s + (a.valor_total_centavos ?? 0),
     0
   );
-  const faturamentoBrutoTotal = faturamentoServicosBruto + faturamentoExtrasBruto;
   const faturamentoDescontosCentavos = concluidosPeriodo.reduce((s, a) => {
     const desc = Math.round(Number(a.desconto ?? 0) * 100);
     if (desc > 0) return s + desc;
@@ -354,14 +345,28 @@ export async function GET(request: Request) {
     const pago = a.valor_total_centavos ?? 0;
     return s + Math.max(0, tabela - pago);
   }, 0);
-  // Mantém a soma serviços + extras alinhada ao valor efetivamente pago após descontos
-  const faturamentoExtras =
-    faturamentoBrutoTotal > 0 && faturamentoTotal < faturamentoBrutoTotal
-      ? Math.round(
-          (faturamentoExtrasBruto * faturamentoTotal) / faturamentoBrutoTotal
-        )
-      : faturamentoExtrasBruto;
-  const faturamentoServicos = Math.max(0, faturamentoTotal - faturamentoExtras);
+  // #3b/#8: Separação Serviços × Extras calculada comanda a comanda.
+  // Em visita_clube, o valor pago quita PRIMEIRO produtos/bebidas/extras (serviço = R$ 0,00).
+  let faturamentoServicos = 0;
+  let faturamentoExtras = 0;
+  for (const a of concluidosPeriodo) {
+    const servBruto = a.preco_servico_centavos ?? 0;
+    const extBruto = a.valor_extras_centavos ?? 0;
+    const tabela = servBruto + extBruto;
+    const pago = a.valor_total_centavos ?? 0;
+    if (a.motivo_ajuste === "visita_clube" && pago < tabela) {
+      const pagoExt = Math.min(pago, extBruto);
+      faturamentoExtras += pagoExt;
+      faturamentoServicos += Math.max(0, pago - pagoExt);
+    } else if (tabela > 0 && pago < tabela) {
+      const pagoExt = Math.round((extBruto * pago) / tabela);
+      faturamentoExtras += pagoExt;
+      faturamentoServicos += Math.max(0, pago - pagoExt);
+    } else {
+      faturamentoExtras += extBruto;
+      faturamentoServicos += Math.max(0, pago - extBruto);
+    }
+  }
   const comissaoTotal = concluidosPeriodo.reduce(
     (s, a) => s + (a.comissao_total_centavos ?? 0),
     0
