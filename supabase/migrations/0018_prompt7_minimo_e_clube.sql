@@ -63,6 +63,10 @@ create trigger trg_planos_clube_updated_at
 
 alter table public.planos_clube enable row level security;
 
+revoke all on table public.planos_clube from anon, public;
+grant select, insert, update, delete on table public.planos_clube to authenticated;
+grant all privileges on table public.planos_clube to service_role;
+
 drop policy if exists planos_clube_select on public.planos_clube;
 create policy planos_clube_select on public.planos_clube
   for select to authenticated
@@ -120,6 +124,10 @@ create trigger trg_assinaturas_clube_updated_at
 
 alter table public.assinaturas_clube enable row level security;
 
+revoke all on table public.assinaturas_clube from anon, public;
+grant select, insert, update, delete on table public.assinaturas_clube to authenticated;
+grant all privileges on table public.assinaturas_clube to service_role;
+
 drop policy if exists assinaturas_clube_write_dono on public.assinaturas_clube;
 create policy assinaturas_clube_write_dono on public.assinaturas_clube
   for all to authenticated
@@ -149,6 +157,10 @@ create index if not exists idx_visitas_clube_barbeiro
   on public.visitas_clube (barbearia_id, barbeiro_atendente_id, data_visita);
 
 alter table public.visitas_clube enable row level security;
+
+revoke all on table public.visitas_clube from anon, public;
+grant select, insert, update, delete on table public.visitas_clube to authenticated;
+grant all privileges on table public.visitas_clube to service_role;
 
 drop policy if exists visitas_clube_select on public.visitas_clube;
 create policy visitas_clube_select on public.visitas_clube

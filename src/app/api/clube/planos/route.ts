@@ -36,11 +36,17 @@ export async function GET() {
   ]);
 
   if (error) {
+    const missingTable =
+      error.code === "42P01" ||
+      error.code === "PGRST205" ||
+      error.message.includes("does not exist");
     return NextResponse.json(
       {
-        error: error.message.includes("planos_clube")
+        error: missingTable
           ? "Execute a migration 0018_prompt7_minimo_e_clube.sql no SQL Editor do Supabase."
-          : error.message,
+          : error.code === "42501"
+            ? "Sem permissão nas tabelas do Clube — execute a migration 0019_grants_tabelas_0017_0018.sql no Supabase."
+            : error.message,
       },
       { status: 500 }
     );

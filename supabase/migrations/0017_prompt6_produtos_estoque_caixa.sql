@@ -133,6 +133,10 @@ create index if not exists idx_mov_estoque_comanda
 
 alter table public.movimentacoes_estoque enable row level security;
 
+revoke all on table public.movimentacoes_estoque from anon, public;
+grant select, insert on table public.movimentacoes_estoque to authenticated;
+grant all privileges on table public.movimentacoes_estoque to service_role;
+
 drop policy if exists mov_estoque_select_dono on public.movimentacoes_estoque;
 create policy mov_estoque_select_dono
   on public.movimentacoes_estoque for select
@@ -198,6 +202,10 @@ create trigger trg_pagamentos_comanda_max_2
 
 alter table public.pagamentos_comanda enable row level security;
 
+revoke all on table public.pagamentos_comanda from anon, public;
+grant select on table public.pagamentos_comanda to authenticated;
+grant all privileges on table public.pagamentos_comanda to service_role;
+
 drop policy if exists pagamentos_comanda_select on public.pagamentos_comanda;
 create policy pagamentos_comanda_select
   on public.pagamentos_comanda for select
@@ -262,6 +270,10 @@ create trigger trg_fechamentos_caixa_updated_at
   for each row execute function public.set_updated_at();
 
 alter table public.fechamentos_caixa enable row level security;
+
+revoke all on table public.fechamentos_caixa from anon, public;
+grant select, insert, update, delete on table public.fechamentos_caixa to authenticated;
+grant all privileges on table public.fechamentos_caixa to service_role;
 
 drop policy if exists fechamentos_caixa_dono_all on public.fechamentos_caixa;
 create policy fechamentos_caixa_dono_all
