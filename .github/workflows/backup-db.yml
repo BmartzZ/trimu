@@ -1,0 +1,68 @@
+# Template de backup diário criptografado do banco Postgres (Supabase) — S1
+# NENHUMA credencial fica neste arquivo.
+# Configure no GitHub: Settings -> Secrets and variables -> Actions:
+#   - SUPABASE_DB_URL       (Session pooler URI do Supabase, compatível com IPv4)
+#   - BACKUP_GPG_PASSPHRASE (senha forte guardada em gerenciador de senhas)
+#
+# Consulte docs/INFRA_BACKUP_STAGING.md para instruções completas e teste de restauração.
+
+name: Backup Diario do Banco
+
+on:
+  schedule:
+    # Todos os dias às 06:00 UTC (03:00 em Brasília)
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_GPG_PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
+    steps:
+      - name: Verificar se os secrets foram configurados
+        id: check
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_GPG_PASSPHRASE" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Secrets SUPABASE_DB_URL e/ou BACKUP_GPG_PASSPHRASE ainda não configurados. Consulte docs/INFRA_BACKUP_STAGING.md."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar cliente PostgreSQL e GPG
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client gnupg
+
+      - name: Gerar dump e criptografar (GPG AES256)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          STAMP=$(date -u +"%Y%m%d-%H%M")
+          OUT_FILE="trimu-backup-${STAMP}.sql.gz.gpg"
+          pg_dump "$SUPABASE_DB_URL" \
+            --no-owner \
+            --no-privileges \
+            --schema=public \
+            --format=plain \
+            | gzip -9 \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                  --passphrase "$BACKUP_GPG_PASSPHRASE" \
+                  --output "$OUT_FILE"
+          ls -lh "$OUT_FILE"
+          echo "file=$OUT_FILE" >> "$GITHUB_ENV"
+
+      - name: Enviar artifact criptografado (retenção 30 dias)
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: trimu-db-backup-${{ github.run_id }}
+          path: ${{ env.file }}
+          retention-days: 30
+          if-no-files-found: error

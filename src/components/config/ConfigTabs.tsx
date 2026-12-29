@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, Receipt, Scissors, Settings, Users } from "lucide-react";
+import { Clock, Receipt, Scissors, Settings, ShieldCheck, Users } from "lucide-react";
 
 const TABS = [
   { href: "/app/config/barbearia", label: "Barbearia", icon: Settings },
@@ -10,6 +10,7 @@ const TABS = [
   { href: "/app/config/servicos", label: "Serviços", icon: Scissors },
   { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users },
   { href: "/app/config/custos", label: "Custos fixos", icon: Receipt },
+  { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck },
 ];
 
 export function ConfigTabs() {

@@ -24,6 +24,7 @@ import {
 import { getOrigemLabel, getPagamentoLabel } from "@/lib/constants";
 import { notifyNotificationsChanged } from "@/lib/notifications";
 import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { DatePicker } from "@/components/ui/DatePicker";
 import type {
   AgendamentoExtra,
@@ -172,9 +173,13 @@ export function ComissoesView({
       signal: controller.signal,
     })
       .then(async (res) => {
-        if (isLoggingOut() || res.status === 401) {
+        if (isLoggingOut()) {
           controller.abort();
           return null;
+        }
+        if (res.status === 401) {
+          emitSessionExpired();
+          throw new Error("Sua sessão expirou. Entre novamente para carregar as comissões.");
         }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar comissões.");
@@ -369,8 +374,19 @@ export function ComissoesView({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              reload();
+            }}
+            className="rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       )}
 
@@ -509,6 +525,22 @@ export function ComissoesView({
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface py-16 text-sm text-ink-muted">
           <Loader2 className="h-5 w-5 animate-spin text-accent" />
           Calculando comissões...
+        </div>
+      ) : error && !payload ? (
+        <div className="rounded-2xl border border-danger-border bg-danger-bg/60 p-10 text-center text-sm text-danger-ink space-y-2">
+          <p className="font-semibold">Não foi possível carregar as comissões</p>
+          <p className="text-xs opacity-90">{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              reload();
+            }}
+            className="mt-1 inline-flex h-9 items-center rounded-lg border border-danger-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       ) : (payload?.resumoPorBarbeiro.length ?? 0) === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-10 text-center text-sm text-ink-muted">

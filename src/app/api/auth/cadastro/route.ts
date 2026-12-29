@@ -40,8 +40,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const { nomeDono, email, password, nomeBarbearia, slug, telefoneWhatsapp } =
-    parsed.data;
+  const {
+    nomeDono,
+    email,
+    password,
+    nomeBarbearia,
+    slug,
+    telefoneWhatsapp,
+    compartilharFaturamento,
+  } = parsed.data;
 
   const admin = createAdminClient();
 
@@ -79,21 +86,26 @@ export async function POST(request: Request) {
   try {
     const telefoneNorm = telefoneWhatsapp ? normalizePhoneBR(telefoneWhatsapp) : null;
 
-    const { data: barbearia, error: barbError } = await admin
-      .from("barbearias")
-      .insert({
-        nome: nomeBarbearia,
-        slug,
-        telefone_whatsapp: telefoneNorm,
-      })
-      .select("id, nome, slug")
-      .single();
+    // Usa a RPC transacional criar_barbearia_completa (migration 0013)
+    const { data: rpcId, error: rpcError } = await admin.rpc(
+      "criar_barbearia_completa",
+      {
+        p_nome: nomeBarbearia,
+        p_slug: slug,
+        p_telefone_whatsapp: telefoneNorm,
+      }
+    );
 
-    if (barbError || !barbearia) {
-      throw new Error(barbError?.message ?? "Erro ao criar barbearia.");
+    if (rpcError || !rpcId) {
+      throw new Error(rpcError?.message ?? "Erro ao criar barbearia.");
     }
 
-    barbeariaId = barbearia.id;
+    barbeariaId = rpcId as string;
+    const barbearia = {
+      id: barbeariaId,
+      nome: nomeBarbearia,
+      slug,
+    };
 
     const { error: perfilError } = await admin.from("perfis").insert({
       id: userId,
@@ -108,13 +120,31 @@ export async function POST(request: Request) {
       throw new Error(perfilError.message);
     }
 
-    const { error: horariosError } = await admin.rpc(
-      "inicializar_horarios_barbearia",
-      { p_barbearia_id: barbearia.id }
-    );
+    // Por padrão compartilhar_faturamento já é false no banco; só atualiza se marcado explicitamente.
+    if (compartilharFaturamento === true) {
+      const { error: privError } = await admin
+        .from("configuracoes_barbearia")
+        .update({
+          compartilhar_faturamento: true,
+          compartilhar_faturamento_updated_at: new Date().toISOString(),
+          compartilhar_faturamento_updated_by: userId,
+        })
+        .eq("barbearia_id", barbearia.id);
 
-    if (horariosError) {
-      throw new Error(horariosError.message);
+      if (privError) {
+        throw new Error(privError.message);
+      }
+
+      await admin.from("audit_logs").insert({
+        barbearia_id: barbearia.id,
+        usuario_id: userId,
+        entidade: "configuracoes_barbearia",
+        entidade_id: barbearia.id,
+        acao: "privacidade_alterada",
+        antes: { compartilhar_faturamento: false },
+        depois: { compartilhar_faturamento: true },
+        motivo: "Opt-in explícito no cadastro inicial",
+      });
     }
 
     return NextResponse.json({ ok: true, barbearia }, { status: 201 });

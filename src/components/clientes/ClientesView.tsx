@@ -24,6 +24,9 @@ import {
   STATUS_META,
 } from "@/lib/constants";
 import { formatDateShortPt, formatTimeInTz } from "@/lib/slots";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
+import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { Select } from "@/components/ui/Select";
 import { ModalImportarClientes } from "@/components/clientes/ModalImportarClientes";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -105,6 +108,7 @@ export function ClientesView({
   const [origemFiltro, setOrigemFiltro] = useState("todas");
   const [payload, setPayload] = useState<ClientesPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -113,7 +117,10 @@ export function ClientesView({
   const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
+    if (isLoggingOut()) return;
     const controller = new AbortController();
+    const onLogout = () => controller.abort();
+    window.addEventListener(LOGOUT_EVENT, onLogout);
     const timer = setTimeout(() => {
       const qs = new URLSearchParams({
         filtro,
@@ -121,17 +128,38 @@ export function ClientesView({
         q: busca.trim(),
       });
       fetch(`/api/clientes?${qs.toString()}`, { signal: controller.signal })
-        .then((r) => r.json())
+        .then(async (r) => {
+          if (isLoggingOut()) {
+            controller.abort();
+            return null;
+          }
+          if (r.status === 401) {
+            emitSessionExpired();
+            throw new Error("Sua sessão expirou. Entre novamente para carregar os clientes.");
+          }
+          const json = await r.json();
+          if (!r.ok) throw new Error(json.error ?? "Erro ao carregar clientes.");
+          return json as ClientesPayload;
+        })
         .then((json) => {
-          setPayload(json as ClientesPayload);
+          if (!json) return;
+          setPayload(json);
+          setError(null);
           setLoading(false);
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setLoading(false);
+        .catch((err) => {
+          if (controller.signal.aborted || isLoggingOut()) return;
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Erro de conexão ao carregar clientes."
+          );
+          setLoading(false);
         });
     }, 180);
 
     return () => {
+      window.removeEventListener(LOGOUT_EVENT, onLogout);
       clearTimeout(timer);
       controller.abort();
     };
@@ -238,11 +266,44 @@ export function ClientesView({
         </div>
       </div>
 
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setRefreshTick((t) => t + 1);
+            }}
+            className="rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
       {/* Lista */}
       {loading && !payload ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface py-16 text-sm text-ink-muted">
           <Loader2 className="h-5 w-5 animate-spin text-accent" />
           Carregando clientes...
+        </div>
+      ) : error && !payload ? (
+        <div className="rounded-2xl border border-danger-border bg-danger-bg/60 p-10 text-center text-sm text-danger-ink space-y-2">
+          <p className="font-semibold">Não foi possível carregar os clientes</p>
+          <p className="text-xs opacity-90">{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setRefreshTick((t) => t + 1);
+            }}
+            className="mt-1 inline-flex h-9 items-center rounded-lg border border-danger-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       ) : (payload?.clientes.length ?? 0) === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-10 text-center text-sm text-ink-muted">
@@ -400,11 +461,18 @@ function ClienteDetalheModal({
   const [email, setEmail] = useState("");
   const [origem, setOrigem] = useState<OrigemCliente>("nao_informada");
   const [observacoes, setObservacoes] = useState("");
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  const draftKey = `cliente:${clienteId}`;
 
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/clientes/${clienteId}`, { signal: controller.signal })
       .then(async (res) => {
+        if (res.status === 401) {
+          emitSessionExpired();
+          throw new Error("Sua sessão expirou. Entre novamente para editar este cliente.");
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar cliente.");
         return json;
@@ -417,11 +485,27 @@ function ClienteDetalheModal({
           origem_inicial: OrigemCliente;
           observacoes: string | null;
         };
-        setNome(cli.nome);
-        setTelefone(formatPhoneBR(cli.telefone_whatsapp));
-        setEmail(cli.email ?? "");
-        setOrigem(cli.origem_inicial);
-        setObservacoes(cli.observacoes ?? "");
+        const saved = loadDraft<{
+          nome: string;
+          telefone: string;
+          email: string;
+          origem: OrigemCliente;
+          observacoes: string;
+        }>(draftKey);
+        if (saved) {
+          setNome(saved.nome);
+          setTelefone(saved.telefone);
+          setEmail(saved.email);
+          setOrigem(saved.origem);
+          setObservacoes(saved.observacoes);
+          setDraftRestored(true);
+        } else {
+          setNome(cli.nome);
+          setTelefone(formatPhoneBR(cli.telefone_whatsapp));
+          setEmail(cli.email ?? "");
+          setOrigem(cli.origem_inicial);
+          setObservacoes(cli.observacoes ?? "");
+        }
         setHistorico((json.historico ?? []) as HistoricoItem[]);
         setFuso((json.fusoHorario as string) ?? "America/Sao_Paulo");
         setLoading(false);
@@ -432,7 +516,15 @@ function ClienteDetalheModal({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [clienteId]);
+  }, [clienteId, draftKey]);
+
+  useEffect(() => {
+    if (loading) return;
+    const timer = window.setTimeout(() => {
+      saveDraft(draftKey, { nome, telefone, email, origem, observacoes });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [loading, draftKey, nome, telefone, email, origem, observacoes]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -451,11 +543,18 @@ function ClienteDetalheModal({
           observacoes: observacoes.trim() || null,
         }),
       });
+      if (res.status === 401) {
+        emitSessionExpired();
+        setError("Sua sessão expirou. Seu rascunho foi salvo — entre novamente.");
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? "Não foi possível salvar.");
         return;
       }
+      clearDraft(draftKey);
+      setDraftRestored(false);
       setSavedMsg(true);
       onSaved();
       setTimeout(() => setSavedMsg(false), 2000);
@@ -513,6 +612,21 @@ function ClienteDetalheModal({
           ) : (
             <>
               <form onSubmit={handleSave} className="space-y-3.5">
+                {draftRestored && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg px-3 py-2 text-[11px] text-info-ink">
+                    <span>Rascunho restaurado automaticamente.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearDraft(draftKey);
+                        setDraftRestored(false);
+                      }}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      Dispensar
+                    </button>
+                  </div>
+                )}
                 {error && (
                   <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink">
                     {error}

@@ -49,6 +49,18 @@ export default function CadastroPage() {
             Entrar
           </Link>
         </p>
+
+        <p className="text-center text-[11px] leading-relaxed text-ink-muted/85">
+          Seus dados pertencem à sua barbearia. Leia nossa{" "}
+          <Link href="/privacidade" className="underline hover:text-ink">
+            Política de Privacidade
+          </Link>{" "}
+          e os{" "}
+          <Link href="/termos" className="underline hover:text-ink">
+            Termos de Uso
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );

@@ -10,6 +10,8 @@ import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import type {
   Barbeiro,
   HorarioBarbearia,
@@ -68,8 +70,57 @@ export function ModalEncaixe({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  const draftKey = "modal-encaixe";
 
   useEscapeKey(open, onClose);
+
+  // Restaura rascunho se o usuário reabrir após sessão expirada
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      const saved = loadDraft<{
+        novoNome: string;
+        novoTelefone: string;
+        servicoId: string;
+        origem: OrigemCliente;
+        observacoes: string;
+      }>(draftKey);
+      if (
+        saved &&
+        (saved.novoNome.trim() ||
+          saved.novoTelefone.trim() ||
+          saved.observacoes.trim())
+      ) {
+        setNovoNome(saved.novoNome);
+        setNovoTelefone(saved.novoTelefone);
+        if (saved.servicoId && servicos.some((s) => s.id === saved.servicoId)) {
+          setServicoId(saved.servicoId);
+        }
+        if (saved.origem) setOrigem(saved.origem);
+        setObservacoes(saved.observacoes);
+        setDraftRestored(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, servicos]);
+
+  useEffect(() => {
+    if (!open || clienteSelecionado) return;
+    const timer = window.setTimeout(() => {
+      if (novoNome.trim() || novoTelefone.trim() || observacoes.trim()) {
+        saveDraft(draftKey, {
+          novoNome,
+          novoTelefone,
+          servicoId,
+          origem,
+          observacoes,
+        });
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [open, clienteSelecionado, novoNome, novoTelefone, servicoId, origem, observacoes]);
 
   useEffect(() => {
     if (!open || clienteSelecionado || busca.trim().length < 2) {
@@ -122,11 +173,18 @@ export function ModalEncaixe({
           observacoes: observacoes || null,
         }),
       });
+      if (res.status === 401) {
+        emitSessionExpired();
+        setError("Sua sessão expirou. Seu rascunho foi salvo — entre novamente.");
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? "Não foi possível criar o encaixe.");
         return;
       }
+      clearDraft(draftKey);
+      setDraftRestored(false);
       onSaved();
       onClose();
     } catch (err) {
@@ -165,6 +223,24 @@ export function ModalEncaixe({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {draftRestored && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg px-3 py-2 text-xs text-info-ink">
+              <span>Rascunho restaurado automaticamente.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearDraft(draftKey);
+                  setDraftRestored(false);
+                  setNovoNome("");
+                  setNovoTelefone("");
+                  setObservacoes("");
+                }}
+                className="font-semibold underline cursor-pointer"
+              >
+                Dispensar
+              </button>
+            </div>
+          )}
           {error && (
             <div className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-ink">
               {error}
@@ -393,7 +469,11 @@ export function ModalEncaixe({
           <div className="flex gap-2.5 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                clearDraft(draftKey);
+                setDraftRestored(false);
+                onClose();
+              }}
               className="h-11 flex-1 rounded-xl border border-border-subtle text-sm font-medium text-ink hover:bg-surface-muted cursor-pointer"
             >
               Cancelar

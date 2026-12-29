@@ -48,6 +48,7 @@ export const cadastroSchema = z.object({
   nomeBarbearia: z.string().trim().min(2, "Informe o nome da barbearia."),
   slug: slugSchema,
   telefoneWhatsapp: z.string().trim().optional().or(z.literal("")),
+  compartilharFaturamento: z.boolean().optional().default(false),
 });
 
 export const barbeariaConfigSchema = z.object({

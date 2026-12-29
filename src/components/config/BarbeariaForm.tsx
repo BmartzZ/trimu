@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ExternalLink, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { formatPhoneBR } from "@/lib/phone";
 import { slugify } from "@/lib/dates";
 import { CANAIS_LINKS_RASTREIO } from "@/lib/constants";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { GuiaTransicaoAgenda } from "@/components/clientes/GuiaTransicaoAgenda";
 import { CanalLogo } from "@/components/ui/CanalLogo";
@@ -43,7 +45,119 @@ export function BarbeariaForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [confirmSlugChange, setConfirmSlugChange] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftLoadedRef = useRef(false);
+  const draftKey = `config-barbearia:${barbearia.id}`;
   const slugChanged = slug.trim() !== barbearia.slug;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const savedDraft = loadDraft<{
+        nome: string;
+        slug: string;
+        telefone: string;
+        endereco: string;
+        intervaloGrade: string;
+        antecedenciaMin: string;
+        antecedenciaMax: string;
+        diasSumido: string;
+        cicloPagamento: CicloPagamento;
+      }>(draftKey);
+      draftLoadedRef.current = true;
+      if (savedDraft) {
+        const diff =
+          savedDraft.nome !== barbearia.nome ||
+          savedDraft.slug !== barbearia.slug ||
+          savedDraft.telefone !== formatPhoneBR(barbearia.telefone_whatsapp) ||
+          savedDraft.endereco !== (barbearia.endereco ?? "") ||
+          savedDraft.intervaloGrade !== String(barbearia.intervalo_grade_min) ||
+          savedDraft.antecedenciaMin !== String(barbearia.antecedencia_minima_min) ||
+          savedDraft.antecedenciaMax !== String(barbearia.antecedencia_maxima_dias) ||
+          savedDraft.diasSumido !== String(barbearia.dias_cliente_sumido) ||
+          savedDraft.cicloPagamento !==
+            (barbearia.ciclo_pagamento === "mensal" ? "mensal" : "semanal");
+        if (diff) {
+          setNome(savedDraft.nome);
+          setSlug(savedDraft.slug);
+          setTelefone(savedDraft.telefone);
+          setEndereco(savedDraft.endereco);
+          setIntervaloGrade(savedDraft.intervaloGrade);
+          setAntecedenciaMin(savedDraft.antecedenciaMin);
+          setAntecedenciaMax(savedDraft.antecedenciaMax);
+          setDiasSumido(savedDraft.diasSumido);
+          setCicloPagamento(savedDraft.cicloPagamento);
+          setDraftRestored(true);
+        } else {
+          clearDraft(draftKey);
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftKey,
+    barbearia.nome,
+    barbearia.slug,
+    barbearia.telefone_whatsapp,
+    barbearia.endereco,
+    barbearia.intervalo_grade_min,
+    barbearia.antecedencia_minima_min,
+    barbearia.antecedencia_maxima_dias,
+    barbearia.dias_cliente_sumido,
+    barbearia.ciclo_pagamento,
+  ]);
+
+  useEffect(() => {
+    if (!draftLoadedRef.current) return;
+    const timer = window.setTimeout(() => {
+      const diff =
+        nome !== barbearia.nome ||
+        slug !== barbearia.slug ||
+        telefone !== formatPhoneBR(barbearia.telefone_whatsapp) ||
+        endereco !== (barbearia.endereco ?? "") ||
+        intervaloGrade !== String(barbearia.intervalo_grade_min) ||
+        antecedenciaMin !== String(barbearia.antecedencia_minima_min) ||
+        antecedenciaMax !== String(barbearia.antecedencia_maxima_dias) ||
+        diasSumido !== String(barbearia.dias_cliente_sumido) ||
+        cicloPagamento !==
+          (barbearia.ciclo_pagamento === "mensal" ? "mensal" : "semanal");
+      if (diff) {
+        saveDraft(draftKey, {
+          nome,
+          slug,
+          telefone,
+          endereco,
+          intervaloGrade,
+          antecedenciaMin,
+          antecedenciaMax,
+          diasSumido,
+          cicloPagamento,
+        });
+      } else {
+        clearDraft(draftKey);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftKey,
+    nome,
+    slug,
+    telefone,
+    endereco,
+    intervaloGrade,
+    antecedenciaMin,
+    antecedenciaMax,
+    diasSumido,
+    cicloPagamento,
+    barbearia.nome,
+    barbearia.slug,
+    barbearia.telefone_whatsapp,
+    barbearia.endereco,
+    barbearia.intervalo_grade_min,
+    barbearia.antecedencia_minima_min,
+    barbearia.antecedencia_maxima_dias,
+    barbearia.dias_cliente_sumido,
+    barbearia.ciclo_pagamento,
+  ]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(barbearia.logo_url);
@@ -159,12 +273,20 @@ export function BarbeariaForm({
         }),
       });
 
+      if (res.status === 401) {
+        emitSessionExpired();
+        setError("Sua sessão expirou. Seu rascunho foi salvo — entre novamente.");
+        return;
+      }
+
       const payload = await res.json();
       if (!res.ok) {
         setError(payload.error ?? "Não foi possível salvar.");
         return;
       }
 
+      clearDraft(draftKey);
+      setDraftRestored(false);
       setSaved(true);
       setConfirmSlugChange(false);
       router.refresh();
@@ -365,6 +487,32 @@ export function BarbeariaForm({
         onSubmit={handleSubmit}
         className="space-y-5 rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:p-6"
       >
+        {draftRestored && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg px-3.5 py-2.5 text-xs text-info-ink">
+            <span>Rascunho não salvo restaurado automaticamente.</span>
+            <button
+              type="button"
+              onClick={() => {
+                clearDraft(draftKey);
+                setDraftRestored(false);
+                setNome(barbearia.nome);
+                setSlug(barbearia.slug);
+                setTelefone(formatPhoneBR(barbearia.telefone_whatsapp));
+                setEndereco(barbearia.endereco ?? "");
+                setIntervaloGrade(String(barbearia.intervalo_grade_min));
+                setAntecedenciaMin(String(barbearia.antecedencia_minima_min));
+                setAntecedenciaMax(String(barbearia.antecedencia_maxima_dias));
+                setDiasSumido(String(barbearia.dias_cliente_sumido));
+                setCicloPagamento(
+                  barbearia.ciclo_pagamento === "mensal" ? "mensal" : "semanal"
+                );
+              }}
+              className="font-semibold underline cursor-pointer"
+            >
+              Descartar rascunho
+            </button>
+          </div>
+        )}
         {error && (
           <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-ink">
             {error}

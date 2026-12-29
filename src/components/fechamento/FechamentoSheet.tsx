@@ -36,6 +36,8 @@ import {
 } from "@/lib/constants";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { notifyNotificationsChanged } from "@/lib/notifications";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/form-draft";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import type {
   AgendamentoEvento,
   AgendamentoExtra,
@@ -96,6 +98,9 @@ export function FechamentoSheet({
   const [editandoPagamento, setEditandoPagamento] = useState(false);
   const [showHistorico, setShowHistorico] = useState(false);
   const [confirmReabrir, setConfirmReabrir] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  const draftKey = agendamentoId ? `fechamento:${agendamentoId}` : null;
 
   useEscapeKey(Boolean(agendamentoId), onClose);
 
@@ -107,6 +112,10 @@ export function FechamentoSheet({
       signal: controller.signal,
     })
       .then(async (res) => {
+        if (res.status === 401) {
+          emitSessionExpired();
+          throw new Error("Sua sessão expirou. Seus rascunhos estão salvos neste navegador.");
+        }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar atendimento.");
         return json as DetailPayload;
@@ -114,11 +123,6 @@ export function FechamentoSheet({
       .then((json) => {
         setDetail(json);
         const agData = json.agendamento;
-        setFormaPagamento(
-          agData.status === "agendado"
-            ? null
-            : (agData.forma_pagamento ?? "pix")
-        );
         const origemSalva =
           agData.origem_cliente && agData.origem_cliente !== "nao_informada"
             ? agData.origem_cliente
@@ -126,7 +130,41 @@ export function FechamentoSheet({
                 agData.cliente.origem_inicial !== "nao_informada"
               ? agData.cliente.origem_inicial
               : "nao_informada";
-        setOrigemCliente(origemSalva);
+
+        const saved =
+          agData.status === "agendado"
+            ? loadDraft<{
+                formaPagamento: FormaPagamento | null;
+                origemCliente: OrigemCliente;
+                extraDesc: string;
+                extraValor: string;
+              }>(`fechamento:${agendamentoId}`)
+            : null;
+
+        if (
+          saved &&
+          (saved.formaPagamento ||
+            saved.extraDesc.trim() ||
+            saved.extraValor.trim() ||
+            (saved.origemCliente && saved.origemCliente !== origemSalva))
+        ) {
+          setFormaPagamento(saved.formaPagamento);
+          setOrigemCliente(saved.origemCliente || origemSalva);
+          setExtraDesc(saved.extraDesc || "");
+          setExtraValor(saved.extraValor || "");
+          if (saved.extraDesc.trim() || saved.extraValor.trim()) {
+            setShowExtraLivre(true);
+          }
+          setDraftRestored(true);
+        } else {
+          setFormaPagamento(
+            agData.status === "agendado"
+              ? null
+              : (agData.forma_pagamento ?? "pix")
+          );
+          setOrigemCliente(origemSalva);
+          setDraftRestored(false);
+        }
         setError(null);
         setLoading(false);
       })
@@ -141,6 +179,32 @@ export function FechamentoSheet({
     };
   }, [agendamentoId, refreshTick]);
 
+  // Salva rascunho automático enquanto o atendimento estiver aberto
+  useEffect(() => {
+    if (!draftKey || loading || detail?.agendamento.status !== "agendado") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (formaPagamento || extraDesc.trim() || extraValor.trim()) {
+        saveDraft(draftKey, {
+          formaPagamento,
+          origemCliente,
+          extraDesc,
+          extraValor,
+        });
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftKey,
+    loading,
+    detail?.agendamento.status,
+    formaPagamento,
+    origemCliente,
+    extraDesc,
+    extraValor,
+  ]);
+
   if (!agendamentoId) return null;
 
   function reloadDetail() {
@@ -154,6 +218,11 @@ export function FechamentoSheet({
     setError(null);
     try {
       const res = await fetch(url, init);
+      if (res.status === 401) {
+        emitSessionExpired();
+        setError("Sua sessão expirou. Seu rascunho foi salvo — entre novamente.");
+        return false;
+      }
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? "Não foi possível concluir a ação.");
@@ -197,6 +266,7 @@ export function FechamentoSheet({
       }
     );
     if (ok) {
+      if (draftKey) clearDraft(draftKey);
       setExtraDesc("");
       setExtraValor("");
       setShowExtraLivre(false);
@@ -220,7 +290,11 @@ export function FechamentoSheet({
         body: JSON.stringify({ formaPagamento, origemCliente }),
       }
     );
-    if (ok) setModoAcao("normal");
+    if (ok) {
+      if (draftKey) clearDraft(draftKey);
+      setDraftRestored(false);
+      setModoAcao("normal");
+    }
   }
 
   async function handleFalta() {
@@ -233,6 +307,8 @@ export function FechamentoSheet({
       }
     );
     if (ok) {
+      if (draftKey) clearDraft(draftKey);
+      setDraftRestored(false);
       setMotivo("");
       setModoAcao("normal");
     }
@@ -248,6 +324,8 @@ export function FechamentoSheet({
       }
     );
     if (ok) {
+      if (draftKey) clearDraft(draftKey);
+      setDraftRestored(false);
       setMotivo("");
       setModoAcao("normal");
     }
@@ -354,6 +432,24 @@ export function FechamentoSheet({
 
         {/* Corpo rolável */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {draftRestored && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-info-border bg-info-bg px-3.5 py-2 text-xs text-info-ink">
+              <span>Rascunho restaurado automaticamente.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (draftKey) clearDraft(draftKey);
+                  setDraftRestored(false);
+                  setExtraDesc("");
+                  setExtraValor("");
+                  setFormaPagamento(null);
+                }}
+                className="font-semibold underline cursor-pointer"
+              >
+                Dispensar
+              </button>
+            </div>
+          )}
           {error && (
             <div className="rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-ink">
               {error}

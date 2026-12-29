@@ -796,6 +796,19 @@ export function PublicBookingFlow({
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 Confirmar agendamento
               </button>
+
+              <p className="text-center text-[11px] leading-relaxed text-ink-muted">
+                Seus dados são usados apenas para este agendamento e comunicações do horário. Consulte nossa{" "}
+                <a
+                  href="/privacidade"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-accent-ink underline hover:opacity-80"
+                >
+                  Política de Privacidade
+                </a>
+                .
+              </p>
             </form>
           </section>
         )}

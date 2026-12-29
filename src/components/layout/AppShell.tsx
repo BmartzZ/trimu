@@ -17,6 +17,7 @@ import {
   Receipt,
   Scissors,
   Settings,
+  ShieldCheck,
   User,
   Users,
   Wallet,
@@ -39,6 +40,7 @@ import {
   NotificationBell,
   NotificationPanel,
 } from "@/components/notifications/NotificationBell";
+import { emitSessionExpired, SessionGuard } from "@/components/layout/SessionGuard";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
   AreaNotificacao,
@@ -115,7 +117,12 @@ export function AppShell({
     if (showSpinner) setNotifLoading(true);
     try {
       const res = await fetch("/api/notificacoes", { cache: "no-store" });
-      if (isLoggingOut() || res.status === 401 || !res.ok) return;
+      if (isLoggingOut()) return;
+      if (res.status === 401) {
+        emitSessionExpired();
+        return;
+      }
+      if (!res.ok) return;
       const json = await res.json();
       const rawList = (json.notificacoes ?? []) as NotificacaoItem[];
 
@@ -350,6 +357,12 @@ export function AppShell({
               icon: Users,
               exact: true,
             },
+            {
+              href: "/app/config/privacidade",
+              label: "Privacidade",
+              icon: ShieldCheck,
+              exact: true,
+            },
           ],
         },
       ]
@@ -420,6 +433,7 @@ export function AppShell({
         { href: "/app/config/horarios", label: "Horários", icon: Clock, exact: true },
         { href: "/app/config/servicos", label: "Serviços", icon: Scissors, exact: true },
         { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
+        { href: "/app/config/privacidade", label: "Privacidade", icon: ShieldCheck, exact: true },
       ]
     : [];
 
@@ -452,6 +466,7 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh">
+      <SessionGuard />
       {/* Filete dourado sutil no topo da plataforma */}
       <div className="gold-hairline fixed inset-x-0 top-0 z-40 h-[1.5px] pointer-events-none" />
 

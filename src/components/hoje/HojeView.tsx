@@ -22,6 +22,7 @@ import {
 import { formatBRL } from "@/lib/money";
 import { getPagamentoLabel, STATUS_META } from "@/lib/constants";
 import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FechamentoSheet } from "@/components/fechamento/FechamentoSheet";
 import { ModalCancelados } from "@/components/agenda/ModalCancelados";
@@ -87,9 +88,13 @@ export function HojeView({
 
     fetch(`/api/hoje?${qs.toString()}`, { signal: controller.signal })
       .then(async (res) => {
-        if (isLoggingOut() || res.status === 401) {
+        if (isLoggingOut()) {
           controller.abort();
           return null;
+        }
+        if (res.status === 401) {
+          emitSessionExpired();
+          throw new Error("Sua sessão expirou. Entre novamente para carregar os atendimentos.");
         }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar o dia.");
@@ -230,8 +235,19 @@ export function HojeView({
       )}
 
       {error && (
-        <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              reload();
+            }}
+            className="rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       )}
 
@@ -378,6 +394,22 @@ export function HojeView({
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin text-accent" />
             Carregando...
+          </div>
+        ) : error && !payload ? (
+          <div className="rounded-xl border border-danger-border bg-danger-bg/60 py-10 px-4 text-center text-sm text-danger-ink space-y-2">
+            <p className="font-semibold">Não foi possível carregar os atendimentos</p>
+            <p className="text-xs opacity-90">{error}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setError(null);
+                reload();
+              }}
+              className="mt-1 inline-flex h-9 items-center rounded-lg border border-danger-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+            >
+              Tentar novamente
+            </button>
           </div>
         ) : ativos.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-subtle bg-canvas/50 py-10 text-center text-sm text-ink-muted">

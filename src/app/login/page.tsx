@@ -52,6 +52,18 @@ export default function LoginPage() {
             Criar conta de dono
           </Link>
         </p>
+
+        <p className="text-center text-[11px] leading-relaxed text-ink-muted/85">
+          Ao acessar, você concorda com os{" "}
+          <Link href="/termos" className="underline hover:text-ink">
+            Termos de Uso
+          </Link>{" "}
+          e a{" "}
+          <Link href="/privacidade" className="underline hover:text-ink">
+            Política de Privacidade
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );

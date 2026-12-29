@@ -52,6 +52,7 @@ import {
   ORIGENS_SELECIONAVEIS,
 } from "@/lib/constants";
 import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
+import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { DatePicker } from "@/components/ui/DatePicker";
 import {
   OnboardingChecklist,
@@ -380,9 +381,13 @@ export function PainelView({
       signal: controller.signal,
     })
       .then(async (res) => {
-        if (isLoggingOut() || res.status === 401) {
+        if (isLoggingOut()) {
           controller.abort();
           return null;
+        }
+        if (res.status === 401) {
+          emitSessionExpired();
+          throw new Error("Sua sessão expirou. Entre novamente para ver o painel.");
         }
         const json = await res.json();
         if (!res.ok) throw new Error(json.error ?? "Erro ao carregar painel.");
@@ -674,8 +679,19 @@ export function PainelView({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-ink">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setRefreshTick((t) => t + 1);
+            }}
+            className="rounded-lg border border-danger-border bg-surface px-3 py-1 text-xs font-semibold text-ink transition hover:bg-surface-muted cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       )}
 

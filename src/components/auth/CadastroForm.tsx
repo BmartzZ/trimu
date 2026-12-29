@@ -21,6 +21,7 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
   const [slug, setSlug] = useState("");
   const [slugManual, setSlugManual] = useState(false);
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState("");
+  const [compartilharFaturamento, setCompartilharFaturamento] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hostPrefix = useSyncExternalStore(
@@ -52,6 +53,7 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
           nomeBarbearia,
           slug,
           telefoneWhatsapp,
+          compartilharFaturamento,
         }),
       });
 
@@ -197,6 +199,27 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
           className="h-12 w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60"
         />
       </div>
+
+      <label className="flex items-start gap-3 rounded-xl border border-border-subtle bg-canvas/60 p-3.5 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={compartilharFaturamento}
+          disabled={disabled || loading}
+          onChange={(e) => setCompartilharFaturamento(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-accent cursor-pointer"
+        />
+        <span className="space-y-0.5 text-xs leading-relaxed text-ink-muted">
+          <span className="block font-semibold text-ink">
+            Autorizo compartilhar o faturamento em reais (R$) com a Trimu{" "}
+            <span className="font-normal text-ink-muted">(opcional)</span>
+          </span>
+          Ajuda a receber comparativos e convites de acompanhamento. Você pode
+          ligar ou desligar quando quiser nas configurações.{" "}
+          <strong className="font-medium text-ink">
+            Dados de clientes nunca são compartilhados.
+          </strong>
+        </span>
+      </label>
 
       <button
         type="submit"
