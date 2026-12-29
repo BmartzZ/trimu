@@ -53,12 +53,15 @@ const ENTIDADE_LABELS: Record<string, string> = {
 const ACAO_LABELS: Record<string, string> = {
   criado: "Criado",
   concluido: "Comanda fechada",
+  fechado: "Comanda fechada",
   cancelado: "Cancelado",
   faltou: "Falta registrada",
   falta: "Falta registrada",
   reaberto: "Comanda reaberta",
   remarcado: "Horário remarcado",
   nota_atualizada: "Nota atualizada",
+  financeiro_ajustado: "Financeiro ajustado",
+  config_atualizada: "Configuração atualizada",
   item_adicionado: "Item lançado na comanda",
   item_removido: "Item removido da comanda",
   comissao_override: "Comissão ajustada manualmente",
@@ -77,6 +80,21 @@ const ACAO_LABELS: Record<string, string> = {
   pin_definido: "PIN cadastrado/trocado",
   compartilhamento_alterado: "Privacidade alterada",
 };
+
+const MOTIVO_LABELS: Record<string, string> = {
+  visita_clube: "Visita do Clube",
+  cliente_modelo: "Cliente modelo",
+  voucher_cortesia: "Voucher de cortesia",
+  vale_presente: "Vale-presente",
+  fidelidade: "Fidelidade",
+  desconto: "Desconto",
+  outro: "Outro",
+};
+
+function formatMotivo(motivo: string | null): string | null {
+  if (!motivo) return null;
+  return MOTIVO_LABELS[motivo] ?? motivo;
+}
 
 function getAcaoTone(acao: string): string {
   if (
@@ -98,6 +116,7 @@ function getAcaoTone(acao: string): string {
   }
   if (
     acao.includes("concluido") ||
+    acao.includes("fechado") ||
     acao.includes("conferido") ||
     acao.includes("criado") ||
     acao.includes("reativado")
@@ -263,6 +282,8 @@ export function AuditoriaView({ timeZone }: { timeZone: string }) {
           </label>
           <DatePicker
             size="sm"
+            placeholder="Todas"
+            className="w-full"
             value={inicio}
             onChange={(val) => {
               setInicio(val);
@@ -280,6 +301,8 @@ export function AuditoriaView({ timeZone }: { timeZone: string }) {
             <div className="flex-1">
               <DatePicker
                 size="sm"
+                placeholder="Todas"
+                className="w-full"
                 value={fim}
                 onChange={(val) => {
                   setFim(val);
@@ -378,7 +401,9 @@ export function AuditoriaView({ timeZone }: { timeZone: string }) {
                       <p className="text-sm text-ink">
                         <strong className="font-semibold">{row.usuario_nome}</strong>
                         {row.motivo && (
-                          <span className="text-ink-muted"> · {row.motivo}</span>
+                          <span className="text-ink-muted">
+                            {" "}· {formatMotivo(row.motivo)}
+                          </span>
                         )}
                       </p>
                       <p className="font-mono text-[11px] tabular-nums text-ink-muted">

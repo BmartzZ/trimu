@@ -11,6 +11,7 @@ interface DatePickerProps {
   disabled?: boolean;
   /** Formato compacto para barras de ferramenta */
   size?: "sm" | "md";
+  placeholder?: string;
   className?: string;
 }
 
@@ -78,6 +79,7 @@ export function DatePicker({
   onChange,
   disabled = false,
   size = "md",
+  placeholder,
   className = "",
 }: DatePickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -215,7 +217,11 @@ export function DatePicker({
             : "border-border-subtle hover:border-accent/50"
         } ${className}`}
       >
-        <span className="truncate">{formatDisplay(value)}</span>
+        <span
+          className={`truncate ${!value && placeholder ? "text-ink-muted font-normal" : ""}`}
+        >
+          {!value && placeholder ? placeholder : formatDisplay(value)}
+        </span>
         <CalendarIcon
           className={`h-4 w-4 shrink-0 ${open ? "text-accent" : "text-ink-muted"}`}
         />
