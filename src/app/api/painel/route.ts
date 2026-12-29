@@ -819,7 +819,8 @@ export async function GET(request: Request) {
     por_motivo: Array.from(motivoResumoMap.entries())
       .map(([motivo, stats]) => ({ motivo, ...stats }))
       .sort((a, b) => b.total_desconto_centavos - a.total_desconto_centavos),
-    itens: ajustadasItens.slice(0, 50),
+    itens: ajustadasItens.slice(0, 250),
+    truncado: ajustadasItens.length > 250,
     barbeiros: barbeiros.map((b) => ({ id: b.id, nome: b.apelido || b.nome })),
   };
 

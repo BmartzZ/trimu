@@ -116,6 +116,7 @@ export function FechamentoSheet({
   const [origemCliente, setOrigemCliente] =
     useState<OrigemCliente>("nao_informada");
   const [valorPagoEditado, setValorPagoEditado] = useState<string | null>(null);
+  const [descontoEditado, setDescontoEditado] = useState<string | null>(null);
   const [motivoAjuste, setMotivoAjuste] = useState<MotivoAjusteComanda | null>(
     null
   );
@@ -225,6 +226,7 @@ export function FechamentoSheet({
           );
           setOrigemCliente(origemSalva);
           setValorPagoEditado(null);
+          setDescontoEditado(null);
           setMotivoAjuste((agData.motivo_ajuste as MotivoAjusteComanda | null) ?? null);
           setObsComanda(agData.obs_comanda ?? "");
           setDraftRestored(false);
@@ -389,6 +391,7 @@ export function FechamentoSheet({
       if (draftKey) clearDraft(draftKey);
       setDraftRestored(false);
       setValorPagoEditado(null);
+      setDescontoEditado(null);
       setModoAcao("normal");
     }
   }
@@ -541,9 +544,10 @@ export function FechamentoSheet({
       : calculoPreview.comissaoTotalCentavos
     : 0;
 
-  const descontoInputStr = centavosToInput(
-    Math.max(0, totalAtendimento - valorPagoDisplayCentavos)
-  );
+  const descontoInputStr =
+    descontoEditado !== null
+      ? descontoEditado
+      : centavosToInput(Math.max(0, totalAtendimento - valorPagoDisplayCentavos));
   const podeConcluir =
     Boolean(formaPagamento) &&
     valorPagoParsedCentavos !== null &&
@@ -623,6 +627,7 @@ export function FechamentoSheet({
                   setExtraDesc("");
                   setExtraValor("");
                   setValorPagoEditado(null);
+                  setDescontoEditado(null);
                   setMotivoAjuste(null);
                   setObsComanda(ag?.obs_comanda ?? "");
                   setFormaPagamento(null);
@@ -840,6 +845,7 @@ export function FechamentoSheet({
                           }
                           onChange={(e) => {
                             setValorPagoEditado(e.target.value);
+                            setDescontoEditado(null);
                             setError(null);
                           }}
                           placeholder="0,00"
@@ -858,10 +864,13 @@ export function FechamentoSheet({
                           inputMode="decimal"
                           value={descontoInputStr}
                           onChange={(e) => {
-                            const desc = parseMoneyInputToCentavos(e.target.value);
-                            if (desc === null) return;
-                            const novoPago = Math.max(0, totalAtendimento - desc);
-                            setValorPagoEditado(centavosToInput(novoPago));
+                            const raw = e.target.value;
+                            setDescontoEditado(raw);
+                            const desc = parseMoneyInputToCentavos(raw);
+                            if (desc !== null) {
+                              const novoPago = Math.max(0, totalAtendimento - desc);
+                              setValorPagoEditado(centavosToInput(novoPago));
+                            }
                             setError(null);
                           }}
                           placeholder="0,00"
@@ -875,6 +884,7 @@ export function FechamentoSheet({
                         type="button"
                         onClick={() => {
                           setValorPagoEditado(centavosToInput(totalAtendimento));
+                          setDescontoEditado(null);
                           if (motivoAjuste !== "vale_presente") {
                             setMotivoAjuste(null);
                           }
@@ -891,6 +901,7 @@ export function FechamentoSheet({
                         type="button"
                         onClick={() => {
                           setValorPagoEditado("0,00");
+                          setDescontoEditado(null);
                           setError(null);
                         }}
                         className={`h-7 rounded-lg border px-2.5 text-[11px] font-medium transition cursor-pointer ${

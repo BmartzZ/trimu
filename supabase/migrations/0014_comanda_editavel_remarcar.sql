@@ -608,6 +608,111 @@ begin
 end;
 $$;
 
+-- ============================================================
+-- 7) Garante audit_logs.motivo preenchido também no fechamento (status = 'concluido')
+-- ============================================================
+create or replace function public.auditar_agendamentos()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_acao text := null;
+  v_motivo text := null;
+begin
+  if tg_op = 'INSERT' then
+    if new.agendado_em is null then
+      new.agendado_em := coalesce(new.created_at, now());
+    end if;
+    return new;
+  end if;
+
+  if new.status <> old.status then
+    if new.status = 'cancelado' then
+      new.cancelado_em := coalesce(new.cancelado_em, now());
+      v_acao := 'cancelado';
+      v_motivo := new.motivo_cancelamento;
+    elsif new.status = 'falta' then
+      new.faltou_em := coalesce(new.faltou_em, now());
+      new.falta_marcada_em := coalesce(new.falta_marcada_em, new.faltou_em);
+      v_acao := 'falta';
+    elsif new.status = 'concluido' then
+      new.fechado_em := coalesce(new.fechado_em, now());
+      new.concluido_em := coalesce(new.concluido_em, new.fechado_em);
+      v_acao := 'fechado';
+      v_motivo := coalesce(new.motivo_ajuste, new.obs_comanda);
+    elsif new.status = 'agendado' and old.status in ('concluido', 'falta', 'cancelado') then
+      new.reaberto_em := now();
+      v_acao := 'reaberto';
+    end if;
+  end if;
+
+  if new.inicio is distinct from old.inicio or new.fim is distinct from old.fim then
+    new.remarcado_em := now();
+    if v_acao is null then
+      v_acao := 'remarcado';
+    end if;
+  end if;
+
+  if v_acao is null and (
+    new.comissao_ajustada is distinct from old.comissao_ajustada
+    or new.desconto is distinct from old.desconto
+    or new.valor_pago is distinct from old.valor_pago
+    or new.motivo_ajuste is distinct from old.motivo_ajuste
+  ) then
+    v_acao := 'financeiro_ajustado';
+    v_motivo := coalesce(new.motivo_ajuste, new.obs_comanda);
+  end if;
+
+  if v_acao is not null then
+    insert into public.audit_logs (
+      barbearia_id,
+      usuario_id,
+      entidade,
+      entidade_id,
+      acao,
+      antes,
+      depois,
+      motivo
+    ) values (
+      new.barbearia_id,
+      auth.uid(),
+      'agendamentos',
+      new.id,
+      v_acao,
+      jsonb_build_object(
+        'status', old.status,
+        'inicio', old.inicio,
+        'fim', old.fim,
+        'valor_tabela', old.valor_tabela,
+        'desconto', old.desconto,
+        'valor_pago', old.valor_pago,
+        'gorjeta', old.gorjeta,
+        'comissao_calculada', old.comissao_calculada,
+        'comissao_ajustada', old.comissao_ajustada,
+        'motivo_ajuste', old.motivo_ajuste
+      ),
+      jsonb_build_object(
+        'status', new.status,
+        'inicio', new.inicio,
+        'fim', new.fim,
+        'valor_tabela', new.valor_tabela,
+        'desconto', new.desconto,
+        'valor_pago', new.valor_pago,
+        'gorjeta', new.gorjeta,
+        'comissao_calculada', new.comissao_calculada,
+        'comissao_ajustada', new.comissao_ajustada,
+        'motivo_ajuste', new.motivo_ajuste
+      ),
+      v_motivo
+    );
+  end if;
+
+  return new;
+end;
+$$;
+
 -- Permissões explícitas
 revoke execute on function public.calcular_percentual_half_up(integer, numeric) from anon, public;
 grant execute on function public.calcular_percentual_half_up(integer, numeric) to authenticated, service_role;
