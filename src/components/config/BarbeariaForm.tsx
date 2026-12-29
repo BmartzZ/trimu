@@ -563,12 +563,12 @@ export function BarbeariaForm({
           </div>
         </div>
         {capaUrl ? (
-          <div className="overflow-hidden rounded-xl border border-border-subtle">
+          <div className="aspect-[5/2] w-full overflow-hidden rounded-xl border border-border-subtle bg-surface-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={capaUrl}
               alt={`Capa da ${nome || barbearia.nome}`}
-              className="h-36 w-full object-cover sm:h-44"
+              className="h-full w-full object-cover"
             />
           </div>
         ) : (
