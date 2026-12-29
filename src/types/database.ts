@@ -65,6 +65,71 @@ export type FormaPagamento =
   | "dinheiro"
   | "outro";
 
+export type CategoriaServicoPadrao =
+  | "corte"
+  | "barba"
+  | "corte_barba"
+  | "sobrancelha"
+  | "acabamento"
+  | "hidratacao"
+  | "limpeza_pele"
+  | "coloracao"
+  | "pigmentacao"
+  | "outro";
+
+export type MotivoAjusteComanda =
+  | "visita_clube"
+  | "cliente_modelo"
+  | "voucher_cortesia"
+  | "vale_presente"
+  | "fidelidade"
+  | "desconto"
+  | "outro";
+
+export interface AuditLog {
+  id: string;
+  barbearia_id: string;
+  usuario_id: string | null;
+  entidade: string;
+  entidade_id: string | null;
+  acao: string;
+  antes: Record<string, unknown> | null;
+  depois: Record<string, unknown> | null;
+  motivo: string | null;
+  created_at: string;
+}
+
+export interface ExcecaoCalendario {
+  id: string;
+  barbearia_id: string;
+  data: string; // YYYY-MM-DD
+  tipo: "fechado" | "aberto_especial";
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  motivo: string | null;
+  created_at: string;
+}
+
+export interface ConfiguracoesBarbearia {
+  barbearia_id: string;
+  clube_ativo: boolean;
+  minimo_garantido_ativo: boolean;
+  estoque_ativo: boolean;
+  fidelidade_ativa: boolean;
+  avaliacoes_ativas: boolean;
+  upsell_ativo: boolean;
+  prazo_cancelamento_horas: number;
+  limite_faltas_alerta: number;
+  imposto_percentual: number;
+  taxa_cartao_percentual: number;
+  descontar_taxas_antes_comissao: boolean;
+  compartilhar_faturamento: boolean;
+  compartilhar_faturamento_updated_at: string | null;
+  compartilhar_faturamento_updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Barbearia {
   id: string;
   nome: string;
@@ -110,6 +175,8 @@ export interface Barbeiro {
   aceita_agendamento_online: boolean;
   ordem: number;
   ativo: boolean;
+  data_entrada?: string | null;
+  data_saida?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -122,6 +189,7 @@ export interface Servico {
   duracao_min: number;
   preco_centavos: number;
   tipo: TipoServico;
+  categoria_padrao?: CategoriaServicoPadrao;
   disponivel_online: boolean;
   ordem: number;
   ativo: boolean;
@@ -212,6 +280,20 @@ export interface AgendamentoItem {
   motivo_cancelamento: string | null;
   concluido_em?: string | null;
   falta_marcada_em?: string | null;
+  agendado_em?: string | null;
+  faltou_em?: string | null;
+  remarcado_em?: string | null;
+  fechado_em?: string | null;
+  reaberto_em?: string | null;
+  valor_tabela?: number;
+  desconto?: number;
+  valor_pago?: number;
+  gorjeta?: number;
+  comissao_calculada?: number;
+  comissao_ajustada?: number | null;
+  motivo_ajuste?: MotivoAjusteComanda | null;
+  obs_comanda?: string | null;
+  importado_historico?: boolean;
   observacoes: string | null;
   cliente: {
     id: string;
