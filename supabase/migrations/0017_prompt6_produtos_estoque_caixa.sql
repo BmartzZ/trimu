@@ -883,6 +883,7 @@ declare
   v_pago_serv integer;
   v_pago_extras integer;
   v_comissao_servico integer := 0;
+  v_comissao_extras integer := 0;
   v_comissao_total integer := 0;
   v_motivo_limpo text;
   v_obs_limpa text;
