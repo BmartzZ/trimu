@@ -5,15 +5,21 @@ import { useId } from "react";
  * Monograma geométrico com a letra "T" lapidada em corte de navalha/tesoura.
  */
 export function TrimmuBrandMark({
-  size = 38,
+  size = 36,
   showWordmark = true,
+  variant = "dark",
+  provisionalLabel,
   className = "",
 }: {
   size?: number;
   showWordmark?: boolean;
+  variant?: "light" | "dark";
+  provisionalLabel?: string;
   className?: string;
 }) {
   const uid = useId().replace(/:/g, "");
+  const isLight = variant === "light";
+
   return (
     <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       <svg
@@ -24,7 +30,11 @@ export function TrimmuBrandMark({
         xmlns="http://www.w3.org/2000/svg"
         role="img"
         aria-label="Trimmu"
-        className="shrink-0 drop-shadow-[0_4px_14px_rgba(133,206,209,0.22)]"
+        className={`shrink-0 ${
+          isLight
+            ? "drop-shadow-[0_4px_12px_rgba(20,85,90,0.16)]"
+            : "drop-shadow-[0_4px_14px_rgba(133,206,209,0.22)]"
+        }`}
       >
         <defs>
           <linearGradient id={`tm-bg-${uid}`} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
@@ -46,7 +56,7 @@ export function TrimmuBrandMark({
           rx="16"
           fill={`url(#tm-bg-${uid})`}
           stroke={`url(#tm-aqua-${uid})`}
-          strokeOpacity="0.6"
+          strokeOpacity={isLight ? "0.45" : "0.6"}
           strokeWidth="2"
         />
         <g transform="translate(0 0) scale(1.3333)">
@@ -76,8 +86,23 @@ export function TrimmuBrandMark({
       </svg>
 
       {showWordmark && (
-        <span className="text-xl font-bold tracking-tight text-[#FAF8F3]">
-          Trimmu<span className="text-[#85CED1]">.</span>
+        <span className="flex flex-col leading-none">
+          <span
+            className={`text-xl font-bold tracking-tight ${
+              isLight ? "text-[#14555A]" : "text-[#FAF8F3]"
+            }`}
+          >
+            Trimmu<span className="text-[#85CED1]">.</span>
+          </span>
+          {provisionalLabel && (
+            <span
+              className={`mt-1 text-[9.5px] font-medium tracking-wide ${
+                isLight ? "text-[#35332F]/60" : "text-[#FAF8F3]/60"
+              }`}
+            >
+              {provisionalLabel}
+            </span>
+          )}
         </span>
       )}
     </span>

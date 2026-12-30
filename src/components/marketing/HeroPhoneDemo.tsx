@@ -1,7 +1,70 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Check, ChevronRight, Play, RotateCcw, Wallet } from "lucide-react";
+import {
+  Bell,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  MessageCircle,
+  Play,
+  RotateCcw,
+  Wallet,
+} from "lucide-react";
+
+type VisaoId = "caixa" | "link" | "video";
+
+interface ResumoCaixa {
+  id: string;
+  label: string;
+  atendimentos: number;
+  entrou: string;
+  comissao: string;
+  ficaCasa: string;
+  detalhe: string;
+  alertaTitulo: string;
+  alertaTexto: string;
+  alertaAcao: string;
+}
+
+const RESUMOS_CAIXA: ResumoCaixa[] = [
+  {
+    id: "todos",
+    label: "Casa toda",
+    atendimentos: 14,
+    entrou: "R$ 1.840",
+    comissao: "R$ 842",
+    ficaCasa: "R$ 998",
+    detalhe: "Bebidas (0%) e gorjetas (R$ 45) separados automaticamente",
+    alertaTitulo: "Próximo passo",
+    alertaTexto: "O João não volta há 42 dias. Sua terça às 15h está livre.",
+    alertaAcao: "Ver mensagem pronta",
+  },
+  {
+    id: "rafael",
+    label: "Rafael",
+    atendimentos: 8,
+    entrou: "R$ 1.020",
+    comissao: "R$ 492",
+    ficaCasa: "R$ 528",
+    detalhe: "Serviços (50%) + pomada sobre o lucro (R$ 13,55)",
+    alertaTitulo: "Agenda de amanhã",
+    alertaTexto: "16:30 e 18:00 ainda vazios na cadeira do Rafael.",
+    alertaAcao: "Copiar link direto",
+  },
+  {
+    id: "diego",
+    label: "Diego",
+    atendimentos: 6,
+    entrou: "R$ 820",
+    comissao: "R$ 350",
+    ficaCasa: "R$ 470",
+    detalhe: "2 visitas do Clube inclusas · 1 extra cobrado normal",
+    alertaTitulo: "Comissão pronta",
+    alertaTexto: "Rafael e Diego já enxergam o mesmo valor no celular.",
+    alertaAcao: "Ver resumo",
+  },
+];
 
 const SERVICOS = [
   { nome: "Corte degradê", duracao: "40 min", preco: "R$ 55" },
@@ -12,7 +75,7 @@ const SERVICOS = [
 const BARBEIROS = [
   { nome: "Rafael", tag: "Degradê · Navalhado", cor: "#14555A" },
   { nome: "Diego", tag: "Barba · Clássico", cor: "#21696E" },
-  { nome: "Qualquer livre", tag: "Mais horários hoje", cor: "#3E6B6F" },
+  { nome: "Qualquer livre", tag: "Mais horários hoje", cor: "#4E6A6D" },
 ];
 
 const HORARIOS = ["10:30", "14:00", "16:30", "18:00"];
@@ -26,92 +89,109 @@ export function HeroPhoneDemo({
   videoLegendaUrl: string | null;
   onPlayVideo: () => void;
 }) {
-  const [modo, setModo] = useState<"demo" | "video">("demo");
+  const [visao, setVisao] = useState<VisaoId>("caixa");
+  const [barbeiroCaixaId, setBarbeiroCaixaId] = useState("todos");
+  const [feedbackExemplo, setFeedbackExemplo] = useState<string | null>(null);
+
   const [passo, setPasso] = useState<1 | 2 | 3 | 4>(1);
   const [servico, setServico] = useState(SERVICOS[1]);
   const [barbeiro, setBarbeiro] = useState(BARBEIROS[0]);
   const [hora, setHora] = useState(HORARIOS[1]);
 
+  const resumo =
+    RESUMOS_CAIXA.find((r) => r.id === barbeiroCaixaId) ?? RESUMOS_CAIXA[0];
+
+  function triggerFeedback() {
+    setFeedbackExemplo(
+      barbeiroCaixaId === "todos"
+        ? "Exemplo: \"Oi, João! Faz tempo que não te vemos por aqui. Quer separar um horário na terça às 15h?\""
+        : barbeiroCaixaId === "rafael"
+          ? "Exemplo: link direto da cadeira do Rafael pronto para enviar."
+          : "Exemplo: fechamento auditado — comissão conferida por ambos os lados."
+    );
+  }
+
   return (
-    <div className="relative mx-auto w-full max-w-[330px] lg:max-w-[340px]">
-      {/* Aura luminosa Aqua Splash atrás do aparelho */}
-      <div className="pointer-events-none absolute -inset-6 rounded-full bg-[#85CED1]/18 blur-3xl" />
-
-      {/* Card flutuante superior esquerdo — desktop */}
-      <div className="animate-mkt-float pointer-events-none absolute -left-16 top-12 z-20 hidden w-48 rounded-2xl border border-[#85CED1]/35 bg-[#0A2C30]/92 p-3 text-[#FAF8F3] shadow-2xl backdrop-blur-md xl:block">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#85CED1]/20 text-[#85CED1]">
-            <Bell className="h-3.5 w-3.5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold text-[#85CED1]">Novo horário · 14:30</p>
-            <p className="truncate text-[11px] font-semibold">Corte + Barba · R$ 95</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Card flutuante inferior direito — desktop */}
-      <div className="animate-mkt-float-rev pointer-events-none absolute -right-10 bottom-16 z-20 hidden w-48 rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3 text-[#35332F] shadow-2xl xl:block">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#14555A] text-[#FAF8F3]">
+    <div className="mx-auto w-full max-w-[390px] lg:max-w-[410px]">
+      {/* Alternador discreto acima do celular */}
+      <div className="mb-4 flex justify-center">
+        <div
+          role="tablist"
+          aria-label="Alternar demonstração"
+          className="inline-flex items-center gap-1 rounded-full border border-[#D9CFBD] bg-[#E5DCCB]/55 p-1 text-xs font-semibold"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={visao === "caixa"}
+            onClick={() => setVisao("caixa")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition cursor-pointer ${
+              visao === "caixa"
+                ? "bg-[#14555A] text-[#FAF8F3] shadow-sm"
+                : "text-[#35332F]/80 hover:text-[#14555A]"
+            }`}
+          >
             <Wallet className="h-3.5 w-3.5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold text-[#14555A]">Comissão fechada</p>
-            <p className="truncate text-[11px] font-bold text-[#0E3C40]">Cada um já viu a sua</p>
-          </div>
-        </div>
-      </div>
-
-      {videoUrl && (
-        <div className="relative z-10 mb-3 flex justify-center">
-          <div className="inline-flex rounded-full border border-white/20 bg-[#082225]/80 p-1 text-[11px] font-semibold backdrop-blur-md">
+            Fechamento do dia
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={visao === "link"}
+            onClick={() => setVisao("link")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition cursor-pointer ${
+              visao === "link"
+                ? "bg-[#14555A] text-[#FAF8F3] shadow-sm"
+                : "text-[#35332F]/80 hover:text-[#14555A]"
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5" />
+            Link do cliente
+          </button>
+          {videoUrl && (
             <button
               type="button"
-              onClick={() => setModo("demo")}
-              className={`rounded-full px-3.5 py-1 transition cursor-pointer ${
-                modo === "demo"
-                  ? "bg-[#85CED1] text-[#0E3C40]"
-                  : "text-white/80 hover:text-white"
-              }`}
-            >
-              Testar em 4 toques
-            </button>
-            <button
-              type="button"
+              role="tab"
+              aria-selected={visao === "video"}
               onClick={() => {
-                setModo("video");
+                setVisao("video");
                 onPlayVideo();
               }}
-              className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 transition cursor-pointer ${
-                modo === "video"
-                  ? "bg-[#85CED1] text-[#0E3C40]"
-                  : "text-white/80 hover:text-white"
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 transition cursor-pointer ${
+                visao === "video"
+                  ? "bg-[#14555A] text-[#FAF8F3] shadow-sm"
+                  : "text-[#35332F]/80 hover:text-[#14555A]"
               }`}
             >
               <Play className="h-3 w-3 fill-current" />
-              Vídeo 1 min
+              Vídeo
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* Moldura Titanium do iPhone */}
-      <div className="relative z-10 overflow-hidden rounded-[2.6rem] border-[7px] border-[#0A2528] bg-[#FAF8F3] text-[#35332F] ring-1 ring-[#85CED1]/35 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)]">
-        {/* Reflexo sutil */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/15 to-transparent" />
+      {/* Cartão / Mockup editorial limpo e arejado */}
+      <div className="relative overflow-hidden rounded-[2rem] border border-[#D4C9B6] bg-white shadow-[0_24px_60px_-24px_rgba(20,85,90,0.22)]">
+        {/* Linha sutil superior Aqua Splash (assinatura pontual) */}
+        <div className="h-1 w-full bg-gradient-to-r from-[#14555A] via-[#85CED1] to-[#14555A]" />
 
-        {/* Dynamic Island + barra de status */}
-        <div className="flex items-center justify-between bg-[#0E3C40] px-5 pt-3 pb-3 text-[#FAF8F3]">
-          <span className="text-[10px] font-semibold opacity-90">14:12</span>
-          <div className="h-3.5 w-20 rounded-full bg-[#051618]" />
-          <span className="text-[9px] font-bold uppercase tracking-wide text-[#85CED1]">
-            Ao vivo
+        {/* Cabeçalho interno discreto */}
+        <div className="flex items-center justify-between border-b border-[#E5DCCB] bg-[#FAF8F3] px-5 py-3">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#85CED1]" />
+            <span className="text-[11px] font-semibold text-[#14555A]">
+              {visao === "caixa" && "Fechamento do dia · Exemplo"}
+              {visao === "link" && "Link público · Exemplo"}
+              {visao === "video" && "Demonstração em vídeo"}
+            </span>
+          </div>
+          <span className="text-[10px] font-medium text-[#35332F]/55">
+            {visao === "caixa" ? "Hoje, 19:00" : "Sem senha"}
           </span>
         </div>
 
-        {modo === "video" && videoUrl ? (
-          <div className="aspect-[9/14] bg-black">
+        {visao === "video" && videoUrl ? (
+          <div className="aspect-[9/13] bg-black">
             <video
               src={videoUrl}
               controls
@@ -130,8 +210,123 @@ export function HeroPhoneDemo({
               )}
             </video>
           </div>
+        ) : visao === "caixa" ? (
+          <div className="space-y-4 p-5 sm:p-6">
+            {/* Filtro interativo por profissional */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-1.5">
+                {RESUMOS_CAIXA.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setBarbeiroCaixaId(r.id);
+                      setFeedbackExemplo(null);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      barbeiroCaixaId === r.id
+                        ? "bg-[#14555A] text-[#FAF8F3]"
+                        : "bg-[#E5DCCB]/55 text-[#35332F]/80 hover:bg-[#E5DCCB]"
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] font-medium text-[#35332F]/60 tabular-nums">
+                {resumo.atendimentos} atend.
+              </span>
+            </div>
+
+            {/* Número principal: Quanto entrou hoje */}
+            <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#35332F]/60">
+                Entrou hoje
+              </p>
+              <div className="mt-1 flex items-baseline justify-between gap-2">
+                <p className="font-editorial text-4xl leading-none tabular-nums text-[#14555A]">
+                  {resumo.entrou}
+                </p>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#85CED1]/25 px-2.5 py-0.5 text-[10px] font-bold text-[#14555A]">
+                  <Check className="h-3 w-3" />
+                  Caixa batido
+                </span>
+              </div>
+            </div>
+
+            {/* Divisão limpa: Barbeiro vs. Casa */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-[#E5DCCB] bg-[#E5DCCB]/35 p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#35332F]/65">
+                  Vai p/ barbeiro
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#35332F]">
+                  {resumo.comissao}
+                </p>
+                <p className="mt-1 text-[10px] text-[#35332F]/60">
+                  comissão pronta
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#14555A]/20 bg-[#14555A]/[0.05] p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#14555A]">
+                  Fica na casa
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#14555A]">
+                  {resumo.ficaCasa}
+                </p>
+                <p className="mt-1 text-[10px] text-[#35332F]/60">
+                  antes de custos fixos
+                </p>
+              </div>
+            </div>
+
+            <p className="border-t border-[#E5DCCB] pt-3 text-[11px] leading-relaxed text-[#35332F]/70">
+              {resumo.detalhe}
+            </p>
+
+            {/* Alerta acionável — tom de sócio experiente */}
+            <div className="rounded-2xl border border-[#85CED1]/70 bg-[#85CED1]/14 p-3.5">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#14555A]">
+                    {resumo.alertaTitulo}
+                  </p>
+                  <p className="text-xs font-semibold leading-snug text-[#35332F]">
+                    {resumo.alertaTexto}
+                  </p>
+                </div>
+                <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#14555A]" />
+              </div>
+
+              <button
+                type="button"
+                onClick={triggerFeedback}
+                className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-[#14555A] px-3 py-1.5 text-[11px] font-semibold text-[#FAF8F3] transition hover:bg-[#0E3C40] cursor-pointer"
+              >
+                {resumo.alertaAcao}
+                <ChevronRight className="h-3 w-3" />
+              </button>
+
+              {feedbackExemplo && (
+                <p className="mt-2.5 rounded-xl bg-white/85 px-3 py-2 text-[11px] leading-snug text-[#35332F]">
+                  {feedbackExemplo}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-0.5 text-[10px] text-[#35332F]/55">
+              <span>Números fictícios para ilustração</span>
+              <button
+                type="button"
+                onClick={() => setVisao("link")}
+                className="font-semibold text-[#14555A] hover:underline cursor-pointer"
+              >
+                Ver link do cliente →
+              </button>
+            </div>
+          </div>
         ) : (
-          <div className="flex min-h-[388px] flex-col justify-between p-4">
+          <div className="flex min-h-[396px] flex-col justify-between p-5 sm:p-6">
             <div className="space-y-3.5">
               {/* Stepper */}
               <div className="flex items-center gap-1.5">
@@ -150,15 +345,15 @@ export function HeroPhoneDemo({
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#14555A]">
                     Barbearia Exemplo
                   </p>
-                  <p className="font-editorial text-2xl leading-tight text-[#0E3C40]">
+                  <p className="font-editorial text-2xl leading-tight text-[#14555A]">
                     {passo === 1 && "Escolha o serviço"}
                     {passo === 2 && "Escolha o barbeiro"}
                     {passo === 3 && "Escolha o horário"}
-                    {passo === 4 && "Confirmado!"}
+                    {passo === 4 && "Horário confirmado"}
                   </p>
                 </div>
                 {passo === 1 && (
-                  <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#14555A] px-2.5 py-1 text-[9px] font-bold text-[#85CED1] shadow-sm">
+                  <span className="mt-1 inline-flex shrink-0 items-center rounded-full bg-[#85CED1]/30 px-2.5 py-0.5 text-[10px] font-bold text-[#14555A]">
                     Toque e teste
                   </span>
                 )}
@@ -174,24 +369,24 @@ export function HeroPhoneDemo({
                         setServico(s);
                         setPasso(2);
                       }}
-                      className={`group flex w-full items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.98] cursor-pointer ${
+                      className={`group flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition active:scale-[0.98] cursor-pointer ${
                         idx === 1
-                          ? "border-[#14555A] bg-white shadow-md ring-2 ring-[#85CED1]/40"
+                          ? "border-[#14555A] bg-[#FAF8F3] shadow-sm"
                           : "border-[#E5DCCB] bg-white hover:border-[#14555A]"
                       }`}
                     >
                       <div>
-                        <p className="text-xs font-bold text-[#0E3C40]">{s.nome}</p>
-                        <p className="text-[10px] text-[#35332F]/65">{s.duracao}</p>
+                        <p className="text-xs font-bold text-[#35332F]">{s.nome}</p>
+                        <p className="text-[10px] text-[#35332F]/60">{s.duracao}</p>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#E5DCCB]/60 px-2 py-1 text-[11px] font-bold tabular-nums text-[#14555A] group-hover:bg-[#14555A] group-hover:text-[#FAF8F3] transition">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#E5DCCB]/65 px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#14555A] transition group-hover:bg-[#14555A] group-hover:text-[#FAF8F3]">
                         {s.preco}
                         <ChevronRight className="h-3 w-3" />
                       </span>
                     </button>
                   ))}
-                  <p className="pt-1 text-center text-[10px] text-[#35332F]/60">
-                    Cliente não baixa app nem cria senha
+                  <p className="pt-1 text-center text-[10px] text-[#35332F]/55">
+                    Direto no navegador — o cliente não baixa aplicativo
                   </p>
                 </div>
               )}
@@ -206,7 +401,7 @@ export function HeroPhoneDemo({
                         setBarbeiro(b);
                         setPasso(3);
                       }}
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5DCCB] bg-white px-3.5 py-3 text-left transition hover:border-[#14555A] active:scale-[0.98] cursor-pointer"
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5DCCB] bg-white px-4 py-3 text-left transition hover:border-[#14555A] active:scale-[0.98] cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
                         <span
@@ -216,8 +411,8 @@ export function HeroPhoneDemo({
                           {b.nome.slice(0, 2).toUpperCase()}
                         </span>
                         <div>
-                          <p className="text-xs font-bold text-[#0E3C40]">{b.nome}</p>
-                          <p className="text-[10px] text-[#35332F]/65">{b.tag}</p>
+                          <p className="text-xs font-bold text-[#35332F]">{b.nome}</p>
+                          <p className="text-[10px] text-[#35332F]/60">{b.tag}</p>
                         </div>
                       </div>
                       <ChevronRight className="h-4 w-4 text-[#14555A]" />
@@ -248,7 +443,7 @@ export function HeroPhoneDemo({
                           setHora(h);
                           setPasso(4);
                         }}
-                        className="h-12 rounded-xl border border-[#E5DCCB] bg-white text-sm font-bold tabular-nums text-[#0E3C40] transition hover:border-[#14555A] hover:bg-[#85CED1]/25 active:scale-[0.98] cursor-pointer"
+                        className="h-12 rounded-xl border border-[#E5DCCB] bg-white text-sm font-bold tabular-nums text-[#14555A] transition hover:border-[#14555A] hover:bg-[#85CED1]/20 active:scale-[0.98] cursor-pointer"
                       >
                         {h}
                       </button>
@@ -259,25 +454,25 @@ export function HeroPhoneDemo({
 
               {passo === 4 && (
                 <div className="space-y-3 pt-1">
-                  <div className="rounded-2xl border border-[#85CED1] bg-[#85CED1]/22 p-4 text-center">
-                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14555A] text-[#FAF8F3] shadow-md">
+                  <div className="rounded-2xl border border-[#85CED1] bg-[#85CED1]/18 p-4 text-center">
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14555A] text-[#FAF8F3]">
                       <Check className="h-6 w-6" />
                     </span>
-                    <p className="mt-2.5 text-sm font-bold text-[#0E3C40]">
+                    <p className="mt-2.5 text-sm font-bold text-[#14555A]">
                       {servico.nome} · Hoje às {hora}
                     </p>
                     <p className="text-[11px] text-[#35332F]/75">
                       com {barbeiro.nome} · {servico.preco} no local
                     </p>
                   </div>
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#14555A]/25 bg-white p-3 text-[11px] shadow-md">
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3 text-[11px]">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#14555A] text-[#85CED1]">
                       <Bell className="h-3.5 w-3.5" />
                     </span>
                     <div>
-                      <p className="font-bold text-[#0E3C40]">Trimmu · Agora</p>
-                      <p className="text-[#35332F]/80">
-                        Novo horário: {servico.nome} hoje às {hora}.
+                      <p className="font-bold text-[#14555A]">Já caiu no caixa do dia</p>
+                      <p className="text-[#35332F]/75">
+                        Ao fechar a comanda, a comissão já aparece pronta para você e para {barbeiro.nome}.
                       </p>
                     </div>
                   </div>
@@ -285,9 +480,9 @@ export function HeroPhoneDemo({
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-[#E5DCCB] pt-3 text-[10px] text-[#35332F]/65">
+            <div className="flex items-center justify-between border-t border-[#E5DCCB] pt-3 text-[10px] text-[#35332F]/60">
               <span>Demonstração do link público</span>
-              {passo > 1 && (
+              {passo > 1 ? (
                 <button
                   type="button"
                   onClick={() => setPasso(1)}
@@ -295,6 +490,14 @@ export function HeroPhoneDemo({
                 >
                   <RotateCcw className="h-3 w-3" />
                   Testar de novo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVisao("caixa")}
+                  className="font-semibold text-[#14555A] hover:underline cursor-pointer"
+                >
+                  ← Ver fechamento
                 </button>
               )}
             </div>

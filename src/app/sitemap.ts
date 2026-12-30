@@ -8,16 +8,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     {
-      url: `${baseUrl}/marketing`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-    {
       url: `${baseUrl}/`,
       lastModified: now,
       changeFrequency: "weekly",
-      priority: 0.8,
+      priority: 1,
     },
     {
       url: `${baseUrl}/privacidade`,

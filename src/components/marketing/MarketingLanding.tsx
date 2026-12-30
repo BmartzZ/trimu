@@ -29,14 +29,12 @@ import { PanelDemoShowcase } from "@/components/marketing/PanelDemoShowcase";
 import { DualCalculator } from "@/components/marketing/DualCalculator";
 import { TrimmuBrandMark } from "@/components/marketing/TrimmuBrandMark";
 
-const HERO_MARQUEE_ITEMS = [
-  "Dinheiro claro no fim do dia",
+const HERO_PILLARS = [
   "Comissão sem discussão",
   "Clube que dá lucro",
   "Cliente que volta",
   "Gente por perto",
   "Todas as funções liberadas",
-  "Sem fidelidade",
 ];
 
 export interface SiteAvaliacao {
@@ -204,36 +202,38 @@ export function MarketingLanding({
 
   return (
     <div className="min-h-dvh bg-[#FAF8F3] text-[#35332F] selection:bg-[#85CED1]/40">
-      {/* 1. TOPO FIXO */}
-      <header className="sticky top-0 z-30 border-b border-[#85CED1]/15 bg-[#0E3C40]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+      {/* 1. TOPO FIXO — CLARO, EDITORIAL E ENXUTO */}
+      <header className="sticky top-0 z-30 border-b border-[#E5DCCB] bg-[#FAF8F3]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
-            href="/marketing"
-            className="inline-flex items-center transition hover:opacity-90"
+            href="/"
+            className="inline-flex items-center transition hover:opacity-85"
             aria-label="Trimmu — início"
           >
-            <TrimmuBrandMark size={36} />
+            <TrimmuBrandMark
+              size={34}
+              variant="light"
+              provisionalLabel="nome em validação"
+            />
           </Link>
 
-          <nav className="hidden items-center gap-6 text-xs font-semibold text-[#FAF8F3]/80 md:flex">
-            <a href="#como-funciona" className="transition hover:text-[#85CED1]">Como funciona</a>
-            <a href="#o-painel" className="transition hover:text-[#85CED1]">O painel</a>
-            <a href="#calculadora" className="transition hover:text-[#85CED1]">Calculadora</a>
-            <a href="#precos" className="transition hover:text-[#85CED1]">Planos</a>
-            <a href="#duvidas" className="transition hover:text-[#85CED1]">Dúvidas</a>
+          <nav className="hidden items-center gap-7 text-sm font-medium text-[#35332F]/80 md:flex">
+            <a href="#como-funciona" className="transition hover:text-[#14555A]">Como funciona</a>
+            <a href="#precos" className="transition hover:text-[#14555A]">Planos</a>
+            <a href="#duvidas" className="transition hover:text-[#14555A]">Dúvidas</a>
           </nav>
 
           <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className="inline-flex h-9 items-center rounded-lg px-3 text-xs font-semibold text-[#FAF8F3]/90 transition hover:bg-white/10 sm:text-sm"
+              className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-[#35332F] transition hover:bg-[#E5DCCB]/55"
             >
               Entrar
             </Link>
             <button
               type="button"
               onClick={() => abrirLead("teste_gratis")}
-              className="inline-flex h-9 items-center rounded-lg bg-[#85CED1] px-3.5 text-xs font-bold text-[#0E3C40] shadow-sm transition hover:bg-[#9cd9dc] sm:px-4 cursor-pointer"
+              className="inline-flex h-10 items-center rounded-lg bg-[#14555A] px-3.5 text-xs font-semibold text-[#FAF8F3] shadow-sm transition hover:bg-[#0E3C40] sm:px-4 sm:text-sm cursor-pointer"
             >
               Começar teste grátis
             </button>
@@ -241,55 +241,41 @@ export function MarketingLanding({
         </div>
       </header>
 
-      {/* 2. HERO EDITORIAL "SHOW, DON'T TELL" */}
-      <section className="relative overflow-hidden bg-[#0E3C40] text-[#FAF8F3]">
-        {config.hero_foto_url && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={config.hero_foto_url}
-            alt="Ambiente de barbearia"
-            className="absolute inset-0 h-full w-full object-cover opacity-20"
-          />
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0B3034] via-[#0E3C40] to-[#14555A]" />
-        <div className="marketing-grid-bg pointer-events-none absolute inset-0 opacity-80" />
-        {/* Auras sutis em Aqua Splash */}
-        <div className="pointer-events-none absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-[#85CED1]/12 blur-3xl" />
-        <div className="pointer-events-none absolute -right-24 bottom-12 h-80 w-80 rounded-full bg-[#85CED1]/14 blur-3xl" />
+      {/* 2. HERO CLARA, EDITORIAL E ORIENTADA A LUCRO */}
+      <section className="relative overflow-hidden bg-[#FAF8F3] text-[#35332F]">
+        <div className="marketing-linen-bg pointer-events-none absolute inset-0" />
+        {/* Ponto sutil de assinatura Aqua Splash (nunca dominante) */}
+        <div className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#85CED1] to-transparent opacity-80" />
 
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 pt-9 pb-10 sm:px-6 sm:pt-12 sm:pb-12 lg:grid-cols-12 lg:items-center lg:gap-12">
-          <div className="animate-mkt-rise space-y-5 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#85CED1]/35 bg-[#85CED1]/10 px-3.5 py-1.5 text-xs font-semibold text-[#85CED1]">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#85CED1] opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#85CED1]" />
-              </span>
+        <div className="relative mx-auto grid max-w-6xl gap-12 px-4 pt-10 pb-12 sm:px-6 sm:pt-14 sm:pb-16 lg:grid-cols-12 lg:items-center lg:gap-14">
+          <div className="animate-mkt-rise space-y-6 lg:col-span-7">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#D9CFBD] bg-[#E5DCCB]/45 px-3.5 py-1.5 text-xs font-semibold text-[#14555A]">
+              <span className="h-2 w-2 rounded-full bg-[#85CED1]" />
               Nasceu dentro de {nomePiloto} · A partir de R$ {config.precos_json[0]?.preco ?? 50}/mês
             </span>
 
-            <h1 className="font-editorial text-[2.65rem] leading-[1.03] tracking-tight sm:text-[3.75rem] lg:text-[4.15rem]">
+            <h1 className="font-editorial text-[2.65rem] leading-[1.06] tracking-tight text-[#14555A] sm:text-[3.75rem] lg:text-[4.15rem]">
               {varianteAb === "B" ? (
                 <>
-                  Os outros mostram o número.{" "}
-                  <span className="block italic text-[#85CED1]">
-                    A gente mostra o que fazer com ele.
+                  Agenda cheia não paga conta.{" "}
+                  <span className="italic underline decoration-[#85CED1] decoration-[3px] underline-offset-[10px]">
+                    Veja quanto sobra de verdade.
                   </span>
                 </>
               ) : (
                 <>
-                  Você corta o cabelo.{" "}
-                  <span className="block italic text-[#85CED1]">
-                    A Trimmu fecha a agenda e a comissão.
+                  Saiba quanto sobra no fim do dia —{" "}
+                  <span className="italic underline decoration-[#85CED1] decoration-[3px] underline-offset-[10px]">
+                    sem brigar por comissão.
                   </span>
                 </>
               )}
             </h1>
 
-            <div className="h-px w-20 bg-gradient-to-r from-[#85CED1] to-transparent" />
-
-            <p className="max-w-xl text-base leading-relaxed text-[#FAF8F3]/85 sm:text-lg">
-              Sem parar a máquina pra responder WhatsApp. Sem planilha no domingo.
-              No fim do dia, você sabe exatamente quanto entrou — e quanto sobrou.
+            <p className="max-w-xl text-base leading-relaxed text-[#35332F]/85 sm:text-lg">
+              O cliente agenda pelo seu link em segundos. No fim do dia, o caixa
+              e a comissão já fecham prontos — e o painel aponta quem sumiu e
+              onde sobrou horário.
             </p>
 
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
@@ -297,63 +283,39 @@ export function MarketingLanding({
                 ref={heroCtaRef}
                 type="button"
                 onClick={() => abrirLead("teste_gratis")}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#85CED1] px-6 text-sm font-bold text-[#0E3C40] shadow-[0_12px_30px_-10px_rgba(133,206,209,0.65)] transition hover:-translate-y-0.5 hover:bg-[#9cd9dc] cursor-pointer"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#14555A] px-6 text-sm font-semibold text-[#FAF8F3] shadow-[0_10px_28px_-10px_rgba(20,85,90,0.45)] transition hover:-translate-y-0.5 hover:bg-[#0E3C40] cursor-pointer"
               >
                 Começar teste grátis
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 text-[#85CED1]" />
               </button>
-              {heroWaHref ? (
-                <a
-                  href={heroWaHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => track("clicou_whatsapp", { motivo: "hero" })}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 text-sm font-semibold text-[#FAF8F3] transition hover:bg-white/10"
-                >
-                  <span className="h-2 w-2 rounded-full bg-[#1FA855]" />
-                  Falar no WhatsApp
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => abrirLead("personalizado")}
-                  className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 bg-white/5 px-5 text-sm font-semibold text-[#FAF8F3] transition hover:bg-white/10 cursor-pointer"
-                >
-                  Falar com o nosso time
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => abrirLead("personalizado")}
+                className="inline-flex h-12 items-center justify-center rounded-xl border border-[#D4C9B6] bg-white px-5 text-sm font-semibold text-[#14555A] transition hover:border-[#14555A]/50 hover:bg-[#E5DCCB]/25 cursor-pointer"
+              >
+                Falar com o nosso time
+              </button>
             </div>
 
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs font-medium text-[#FAF8F3]/78">
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#85CED1]" />
-                Sem cartão para testar
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#85CED1]" />
-                Sem app para o cliente
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-[#85CED1]" />
-                Sem fidelidade
-              </span>
-            </div>
-
-            {/* 3 números diretos no primeiro olhar */}
-            <div className="grid max-w-md grid-cols-3 gap-4 border-t border-white/15 pt-5">
+            {/* Micro-prova operacional sem redundância */}
+            <div className="grid max-w-xl gap-4 border-t border-[#E5DCCB] pt-6 sm:grid-cols-3">
               <div>
-                <p className="font-editorial text-3xl leading-none text-[#85CED1]">24h</p>
-                <p className="mt-1 text-[11px] text-[#FAF8F3]/70">agenda aberta</p>
-              </div>
-              <div>
-                <p className="font-editorial text-3xl leading-none text-[#FAF8F3]">4 toques</p>
-                <p className="mt-1 text-[11px] text-[#FAF8F3]/70">cliente marca</p>
-              </div>
-              <div>
-                <p className="font-editorial text-3xl leading-none text-[#FAF8F3]">
-                  R$ {config.precos_json[0]?.preco ?? 50}
+                <p className="text-sm font-bold text-[#14555A]">Fechamento claro</p>
+                <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
+                  Serviço, produto e clube sem planilha paralela
                 </p>
-                <p className="mt-1 text-[11px] text-[#FAF8F3]/70">pra começar</p>
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#14555A]">Alerta de retorno</p>
+                <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
+                  Lista pronta de quem sumiu ou faltou demais
+                </p>
+              </div>
+              <div>
+                <p className="text-sm font-bold text-[#14555A]">1 link na bio</p>
+                <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
+                  Cliente marca sozinho direto pelo celular
+                </p>
               </div>
             </div>
           </div>
@@ -367,11 +329,11 @@ export function MarketingLanding({
           </div>
         </div>
 
-        {/* Faixa de pilares da marca (loop suave, pausa ao passar o mouse) */}
-        <div className="relative overflow-hidden border-t border-[#85CED1]/20 bg-[#082629]/80 py-3">
-          <div className="animate-mkt-marquee flex w-max items-center gap-8 whitespace-nowrap text-xs font-semibold tracking-wide text-[#E5DCCB]/90">
-            {[...HERO_MARQUEE_ITEMS, ...HERO_MARQUEE_ITEMS].map((item, idx) => (
-              <span key={`${item}-${idx}`} className="inline-flex items-center gap-2.5">
+        {/* Faixa editorial serena em linho com os pilares da marca */}
+        <div className="border-y border-[#E5DCCB] bg-[#E5DCCB]/35 py-3.5">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 text-xs font-semibold text-[#14555A] sm:px-6">
+            {HERO_PILLARS.map((item) => (
+              <span key={item} className="inline-flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#85CED1]" />
                 {item}
               </span>
@@ -843,7 +805,11 @@ export function MarketingLanding({
         <div className="marketing-grid-bg pointer-events-none absolute inset-0 opacity-70" />
         <div className="relative mx-auto max-w-4xl px-4 text-center space-y-5 sm:px-6">
           <div className="flex justify-center">
-            <TrimmuBrandMark size={40} />
+            <TrimmuBrandMark
+              size={38}
+              variant="dark"
+              provisionalLabel="nome em validação"
+            />
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#85CED1]/30 bg-[#85CED1]/12 px-3 py-1 text-xs font-semibold text-[#85CED1]">
             <Bell className="h-3.5 w-3.5" />
