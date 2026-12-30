@@ -202,7 +202,6 @@ export function MarketingLanding({
   );
 
   const mostrarAvaliacoes = deveMostrarAvaliacoesSite(avaliacoes.length);
-  const nomePiloto = config.mostrar_nome_piloto ? config.nome_piloto : "uma barbearia real";
   const whatsappDigits = config.whatsapp_suporte.replace(/\D/g, "");
   const heroWaHref = whatsappDigits
     ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent("Oi! Quero conhecer a Trimmu.")}`
@@ -221,7 +220,6 @@ export function MarketingLanding({
             <TrimmuBrandMark
               size={34}
               variant="light"
-              provisionalLabel="nome em validação"
             />
           </Link>
 
@@ -262,9 +260,9 @@ export function MarketingLanding({
 
         <div className="relative mx-auto grid max-w-6xl gap-12 px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-16 lg:grid-cols-12 lg:items-center lg:gap-14">
           <div className="animate-mkt-rise space-y-6 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#D4C9B6] bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-[#14555A] shadow-2xs">
-              <span className="h-2 w-2 rounded-full bg-[#85CED1]" />
-              Nasceu dentro de {nomePiloto} · A partir de R$ {config.precos_json[0]?.preco ?? 50}/mês
+            <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#D4C9B6] bg-white/80 px-3.5 py-1.5 text-xs font-semibold leading-snug text-[#14555A] shadow-2xs">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#85CED1]" />
+              <span>Gestão e agenda para barbearias · A partir de R$ 50/mês</span>
             </span>
 
             <h1 className="font-display text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#14555A] sm:text-[3.3rem] lg:text-[3.65rem]">
@@ -312,6 +310,12 @@ export function MarketingLanding({
 
             <div className="grid max-w-xl gap-4 border-t border-[#D9CFBD] pt-6 sm:grid-cols-3">
               <div>
+                <p className="text-sm font-bold text-[#14555A]">Link de agendamento</p>
+                <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
+                  Cliente marca sozinho direto pelo celular
+                </p>
+              </div>
+              <div>
                 <p className="text-sm font-bold text-[#14555A]">Fechamento claro</p>
                 <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
                   Serviço, produto e clube sem planilha paralela
@@ -321,12 +325,6 @@ export function MarketingLanding({
                 <p className="text-sm font-bold text-[#14555A]">Alerta de retorno</p>
                 <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
                   Lista pronta de quem sumiu ou faltou demais
-                </p>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-[#14555A]">1 link na bio</p>
-                <p className="mt-0.5 text-xs leading-snug text-[#35332F]/75">
-                  Cliente marca sozinho direto pelo celular
                 </p>
               </div>
             </div>

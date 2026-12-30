@@ -17,6 +17,7 @@ type VisaoId = "caixa" | "link" | "video";
 interface ResumoCaixa {
   id: string;
   label: string;
+  servicosContexto: string;
   atendimentos: number;
   entrou: string;
   comissao: string;
@@ -31,6 +32,7 @@ const RESUMOS_CAIXA: ResumoCaixa[] = [
   {
     id: "todos",
     label: "Casa toda",
+    servicosContexto: "Corte degradê · Corte e barba · Barba completa",
     atendimentos: 14,
     entrou: "R$ 1.840",
     comissao: "R$ 842",
@@ -43,6 +45,7 @@ const RESUMOS_CAIXA: ResumoCaixa[] = [
   {
     id: "rafael",
     label: "Rafael",
+    servicosContexto: "Corte degradê · Corte e barba",
     atendimentos: 8,
     entrou: "R$ 1.020",
     comissao: "R$ 492",
@@ -55,6 +58,7 @@ const RESUMOS_CAIXA: ResumoCaixa[] = [
   {
     id: "diego",
     label: "Diego",
+    servicosContexto: "Barba completa · Corte clássico",
     atendimentos: 6,
     entrou: "R$ 820",
     comissao: "R$ 350",
@@ -213,29 +217,34 @@ export function HeroPhoneDemo({
         ) : visao === "caixa" ? (
           <div className="space-y-4 p-5 sm:p-6">
             {/* Filtro interativo por profissional */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-1.5">
-                {RESUMOS_CAIXA.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => {
-                      setBarbeiroCaixaId(r.id);
-                      setFeedbackExemplo(null);
-                    }}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                      barbeiroCaixaId === r.id
-                        ? "bg-[#14555A] text-[#FAF8F3]"
-                        : "bg-[#E5DCCB]/55 text-[#35332F]/80 hover:bg-[#E5DCCB]"
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-1.5">
+                  {RESUMOS_CAIXA.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        setBarbeiroCaixaId(r.id);
+                        setFeedbackExemplo(null);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        barbeiroCaixaId === r.id
+                          ? "bg-[#14555A] text-[#FAF8F3]"
+                          : "bg-[#E5DCCB]/55 text-[#35332F]/80 hover:bg-[#E5DCCB]"
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-medium text-[#35332F]/60 tabular-nums">
+                  {resumo.atendimentos} atend.
+                </span>
               </div>
-              <span className="text-[11px] font-medium text-[#35332F]/60 tabular-nums">
-                {resumo.atendimentos} atend.
-              </span>
+              <p className="text-[11px] text-[#35332F]/60">
+                {resumo.servicosContexto}
+              </p>
             </div>
 
             {/* Número principal: Quanto entrou hoje */}
