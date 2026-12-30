@@ -23,7 +23,7 @@ export default function CadastroPage() {
           <Link href="/" className="inline-flex items-center gap-2.5">
             <TrimuLogo size={42} />
             <span className="text-2xl font-bold tracking-tight text-ink">
-              Trimu<span className="text-accent">.</span>
+              Trimmu<span className="text-accent">.</span>
             </span>
           </Link>
           <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent-ink">

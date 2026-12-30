@@ -91,7 +91,7 @@ export function PrivacidadeManager({
             </span>
             <div>
               <h2 className="text-base font-bold text-ink">
-                Compartilhamento com a Trimu
+                Compartilhamento com a Trimmu
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                 Veja exatamente o que a equipe da plataforma consegue enxergar.
@@ -180,7 +180,7 @@ export function PrivacidadeManager({
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  Opcional. Permite que a Trimu visualize apenas os{" "}
+                  Opcional. Permite que a Trimmu visualize apenas os{" "}
                   <strong className="font-medium text-ink">
                     totais de faturamento em reais (R$)
                   </strong>{" "}
@@ -227,7 +227,7 @@ export function PrivacidadeManager({
                 <p className="text-xs leading-relaxed text-ink-muted">
                   Nome, WhatsApp, e-mail e histórico individual ficam
                   estritamente isolados na sua conta e nunca são compartilhados
-                  com a Trimu ou terceiros.
+                  com a Trimmu ou terceiros.
                 </p>
               </div>
             </div>

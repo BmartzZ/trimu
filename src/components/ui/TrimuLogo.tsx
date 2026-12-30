@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 interface TrimuLogoProps {
   /** Tamanho do ícone quadrado em pixels */
   size?: number;
-  /** Mostra a palavra "Trimu." ao lado do ícone (mantida sempre para todos) */
+  /** Mostra a palavra "Trimmu." ao lado do ícone (mantida sempre para todos) */
   showWordmark?: boolean;
   /** Subtítulo opcional abaixo do wordmark (ex.: nome da barbearia) */
   subtitle?: string;
@@ -14,8 +14,8 @@ interface TrimuLogoProps {
 }
 
 /**
- * Marca oficial Trimu: monograma geométrico com a letra "T" lapidada.
- * Quando logoUrl está definido, substitui apenas o ícone — mantendo sempre a escrita "Trimu.".
+ * Marca oficial Trimmu: monograma geométrico com a letra "T" lapidada.
+ * Quando logoUrl está definido, substitui apenas o ícone — mantendo sempre a escrita "Trimmu.".
  */
 export function TrimuLogo({
   size = 36,
@@ -48,7 +48,7 @@ export function TrimuLogo({
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="Trimu"
+      aria-label="Trimmu"
       className="shrink-0"
     >
       <defs>
@@ -115,7 +115,7 @@ export function TrimuLogo({
       {mark}
       <div className="min-w-0 leading-tight">
         <p className="truncate text-sm font-bold tracking-tight text-ink">
-          Trimu<span className="text-accent">.</span>
+          Trimmu<span className="text-accent">.</span>
         </p>
         {subtitle && (
           <p className="truncate text-xs text-ink-muted">{subtitle}</p>

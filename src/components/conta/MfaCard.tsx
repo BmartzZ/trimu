@@ -49,7 +49,7 @@ export function MfaCard() {
       const supabase = createClient();
       const { data, error: err } = await supabase.auth.mfa.enroll({
         factorType: "totp",
-        friendlyName: "Trimu Admin",
+        friendlyName: "Trimmu Admin",
       });
       if (err || !data) {
         setError(err?.message ?? "Não foi possível iniciar o 2FA agora.");
@@ -84,7 +84,7 @@ export function MfaCard() {
         setError("Código inválido ou expirado. Tente novamente.");
         return;
       }
-      setFactors([{ id: enrollingId, status: "verified", friendly_name: "Trimu Admin" }]);
+      setFactors([{ id: enrollingId, status: "verified", friendly_name: "Trimmu Admin" }]);
       setEnrollingId(null);
       setQrCodeSvg(null);
       setSecret(null);

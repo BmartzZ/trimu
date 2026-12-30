@@ -308,7 +308,7 @@ export function GaleriaManager() {
                   )}
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     <span className="rounded bg-success-bg px-1.5 py-0.5 text-[9px] font-semibold text-success-ink">
-                      Trimu OK
+                      Trimmu OK
                     </span>
                     {foto.autorizacao_redes && (
                       <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[9px] font-semibold text-accent-ink">

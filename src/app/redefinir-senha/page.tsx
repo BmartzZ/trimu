@@ -20,7 +20,7 @@ export default function RedefinirSenhaPage() {
           <Link href="/" className="inline-flex items-center gap-2.5">
             <TrimuLogo size={42} />
             <span className="text-2xl font-bold tracking-tight text-ink">
-              Trimu<span className="text-accent">.</span>
+              Trimmu<span className="text-accent">.</span>
             </span>
           </Link>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">

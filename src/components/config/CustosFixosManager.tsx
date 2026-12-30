@@ -263,7 +263,7 @@ export function CustosFixosManager() {
               {editingId ? "Editar custo fixo" : "Adicionar custo fixo mensal"}
             </h2>
             <p className="text-xs text-ink-muted">
-              Apenas você (dono) vê esses valores. O Trimu usa essa lista para
+              Apenas você (dono) vê esses valores. O Trimmu usa essa lista para
               calcular o <strong>Lucro líquido real</strong> no Painel de Controle.
             </p>
           </div>

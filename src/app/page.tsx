@@ -24,7 +24,7 @@ export default async function HomePage() {
           <Link href="/" className="flex items-center gap-2.5">
             <TrimuLogo size={36} />
             <span className="text-lg font-bold tracking-tight text-ink">
-              Trimu<span className="text-accent">.</span>
+              Trimmu<span className="text-accent">.</span>
             </span>
           </Link>
           <div className="flex items-center gap-2.5">
@@ -61,7 +61,7 @@ export default async function HomePage() {
             Agenda, extras, comissões e perdas em um só lugar.
           </h1>
           <p className="text-base leading-relaxed text-ink-muted sm:text-lg">
-            Chega de cruzar app de agenda com planilha no domingo à noite. O Trimu
+            Chega de cruzar app de agenda com planilha no domingo à noite. O Trimmu
             reúne sua equipe, fecha comissões automaticamente e mostra exatamente
             quanto dinheiro ficou na mesa.
           </p>
@@ -119,7 +119,7 @@ export default async function HomePage() {
       <footer className="border-t border-border-subtle/80 py-6">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-5 text-xs text-ink-muted sm:flex-row">
           <p className="font-semibold text-ink">
-            Trimu<span className="text-accent">.</span>
+            Trimmu<span className="text-accent">.</span>
           </p>
           <p>Sua Barbearia. Seu Controle.</p>
         </div>

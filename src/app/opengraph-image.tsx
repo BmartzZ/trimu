@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Trimu — Sua Barbearia. Seu Controle.";
+export const alt = "Trimmu — Sua Barbearia. Seu Controle.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -53,7 +53,7 @@ export default function OpenGraphImage() {
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", fontSize: 42, fontWeight: 800, letterSpacing: -1 }}>
-              <span>Trimu</span>
+              <span>Trimmu</span>
               <span style={{ color: "#d4af6a" }}>.</span>
             </div>
             <div

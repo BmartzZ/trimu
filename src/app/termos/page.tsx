@@ -5,7 +5,7 @@ import { TrimuLogo } from "@/components/ui/TrimuLogo";
 
 export const metadata = {
   title: "Termos de Uso",
-  description: "Condições gerais de uso da plataforma Trimu (rascunho para revisão jurídica).",
+  description: "Condições gerais de uso da plataforma Trimmu (rascunho para revisão jurídica).",
 };
 
 /*
@@ -23,7 +23,7 @@ export default function TermosPage() {
           <Link href="/" className="inline-flex items-center gap-2.5">
             <TrimuLogo size={34} />
             <span className="text-lg font-bold tracking-tight text-ink">
-              Trimu<span className="text-accent">.</span>
+              Trimmu<span className="text-accent">.</span>
             </span>
           </Link>
           <div className="flex items-center gap-2">
@@ -71,7 +71,7 @@ export default function TermosPage() {
         <section className="space-y-2 text-sm leading-relaxed text-ink-muted">
           <h2 className="text-xl font-bold text-ink">1. Objeto</h2>
           <p>
-            O Trimu é uma plataforma de gestão para barbearias que reúne agenda
+            O Trimmu é uma plataforma de gestão para barbearias que reúne agenda
             online, controle de atendimentos, fechamento de comissões, gestão de
             clientes e painel financeiro.
           </p>
@@ -100,7 +100,7 @@ export default function TermosPage() {
           <h2 className="text-xl font-bold text-ink">4. Disponibilidade e suporte</h2>
           <p>
             Empregamos boas práticas de segurança, isolamento de dados e backups
-            para manter o Trimu disponível. Atualizações e manutenções programadas
+            para manter o Trimmu disponível. Atualizações e manutenções programadas
             serão comunicadas previamente sempre que possível.
           </p>
         </section>
@@ -128,7 +128,7 @@ export default function TermosPage() {
         </section>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-6 text-xs text-ink-muted">
-          <span>Trimu · Sua Barbearia. Seu Controle.</span>
+          <span>Trimmu · Sua Barbearia. Seu Controle.</span>
           <Link href="/privacidade" className="font-medium text-accent-ink hover:underline">
             Política de Privacidade
           </Link>

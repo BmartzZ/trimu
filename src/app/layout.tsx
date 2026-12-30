@@ -18,13 +18,13 @@ const metadataBaseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(metadataBaseUrl),
   title: {
-    default: "Trimu — Sua Barbearia. Seu Controle.",
-    template: "%s | Trimu",
+    default: "Trimmu — Sua Barbearia. Seu Controle.",
+    template: "%s | Trimmu",
   },
   description:
     "Sua Barbearia. Seu Controle. Agenda própria enxuta, fechamento rápido no celular, comissões automáticas e lucro líquido real.",
   openGraph: {
-    title: "Trimu — Sua Barbearia. Seu Controle.",
+    title: "Trimmu — Sua Barbearia. Seu Controle.",
     description:
       "Agenda própria enxuta, fechamento rápido no celular, comissões automáticas e lucro líquido real.",
     type: "website",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Trimu — Sua Barbearia. Seu Controle.",
+    title: "Trimmu — Sua Barbearia. Seu Controle.",
     description:
       "Agenda própria enxuta, fechamento rápido no celular, comissões automáticas e lucro líquido real.",
   },

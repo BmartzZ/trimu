@@ -6,7 +6,7 @@ import { TrimuLogo } from "@/components/ui/TrimuLogo";
 export const metadata = {
   title: "Política de Privacidade",
   description:
-    "Como o Trimu coleta, protege e utiliza dados conforme a LGPD e como garantimos que os dados pertencem à barbearia.",
+    "Como o Trimmu coleta, protege e utiliza dados conforme a LGPD e como garantimos que os dados pertencem à barbearia.",
 };
 
 // NOTA: Substitua o e-mail de contato abaixo pelo endereço oficial antes do lançamento comercial.
@@ -22,7 +22,7 @@ export default function PrivacidadePage() {
           <Link href="/" className="inline-flex items-center gap-2.5">
             <TrimuLogo size={34} />
             <span className="text-lg font-bold tracking-tight text-ink">
-              Trimu<span className="text-accent">.</span>
+              Trimmu<span className="text-accent">.</span>
             </span>
           </Link>
           <div className="flex items-center gap-2">
@@ -66,7 +66,7 @@ export default function PrivacidadePage() {
           <p className="text-sm leading-relaxed text-ink">
             Todos os cadastros de clientes, históricos de atendimentos, agenda,
             serviços e registros financeiros lançados na conta pertencem
-            exclusivamente à barbearia contratante. O Trimu atua apenas como
+            exclusivamente à barbearia contratante. O Trimmu atua apenas como
             operador tecnológico para armazenar, proteger e exibir essas
             informações com segurança. Você pode solicitar ou exportar seus dados
             a qualquer momento.
@@ -107,7 +107,7 @@ export default function PrivacidadePage() {
 
         <section className="space-y-3">
           <h2 className="text-xl font-bold text-ink">
-            3. Totais operacionais e faturamento (plataforma Trimu)
+            3. Totais operacionais e faturamento (plataforma Trimmu)
           </h2>
           <div className="rounded-2xl border border-border-subtle bg-surface p-5 space-y-3 text-sm">
             <div className="space-y-1">
@@ -131,7 +131,7 @@ export default function PrivacidadePage() {
                 <strong className="text-ink">totais de faturamento em reais (R$)</strong>{" "}
                 para receber comparativos do setor, alertas de desempenho e
                 recomendações de crescimento. Ao desligar, os valores deixam de
-                ficar visíveis imediatamente para a equipe Trimu — inclusive os
+                ficar visíveis imediatamente para a equipe Trimmu — inclusive os
                 antigos.
               </p>
             </div>
@@ -141,7 +141,7 @@ export default function PrivacidadePage() {
                 Nome, WhatsApp, e-mail e histórico individual ficam estritamente
                 isolados na conta da barbearia e{" "}
                 <strong className="text-ink">nunca</strong> são compartilhados
-                com a Trimu ou terceiros.
+                com a Trimmu ou terceiros.
               </p>
             </div>
           </div>
@@ -193,7 +193,7 @@ export default function PrivacidadePage() {
         </section>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-6 text-xs text-ink-muted">
-          <span>Trimu · Sua Barbearia. Seu Controle.</span>
+          <span>Trimmu · Sua Barbearia. Seu Controle.</span>
           <Link href="/termos" className="font-medium text-accent-ink hover:underline">
             Ver Termos de Uso
           </Link>

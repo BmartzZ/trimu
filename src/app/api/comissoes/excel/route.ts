@@ -103,7 +103,7 @@ export async function GET(request: Request) {
   }
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Trimu";
+  workbook.creator = "Trimmu";
   workbook.created = new Date();
 
   const NAVY = "FF14213D";

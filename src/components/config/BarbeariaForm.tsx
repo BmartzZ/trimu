@@ -361,7 +361,7 @@ export function BarbeariaForm({
                 : "border-border-subtle bg-surface-muted text-ink-muted"
             }`}
           >
-            {logoUrl ? "Logo própria ativa" : "Usando logo Trimu"}
+            {logoUrl ? "Logo própria ativa" : "Usando logo Trimmu"}
           </span>
         </div>
 
@@ -416,7 +416,7 @@ export function BarbeariaForm({
                     className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-medium text-ink-muted transition hover:border-danger-border hover:bg-danger-bg hover:text-danger-ink disabled:opacity-60 cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Voltar p/ Trimu
+                    Voltar p/ Trimmu
                   </button>
                 )}
               </div>
@@ -813,7 +813,7 @@ export function BarbeariaForm({
                 Ciclo de fechamento de pagamentos (comissões)
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">
-                O Trimu avisa automaticamente no sino e no menu lateral{" "}
+                O Trimmu avisa automaticamente no sino e no menu lateral{" "}
                 <strong>1 dia antes</strong> do fechamento para lembrar de conferir e pagar a equipe.
               </p>
             </div>

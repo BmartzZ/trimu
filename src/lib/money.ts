@@ -1,5 +1,5 @@
 /**
- * Helpers monetários: TODO valor financeiro no Trimu é armazenado em centavos inteiros.
+ * Helpers monetários: TODO valor financeiro no Trimmu é armazenado em centavos inteiros.
  */
 
 const brlFormatter = new Intl.NumberFormat("pt-BR", {

@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export const alt = "Agendamento online — Trimu";
+export const alt = "Agendamento online — Trimmu";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -77,7 +77,7 @@ export default async function BarbeariaOpenGraphImage({
             T
           </div>
           <div style={{ display: "flex", fontSize: 32, fontWeight: 800 }}>
-            <span>Trimu</span>
+            <span>Trimmu</span>
             <span style={{ color: "#d4af6a" }}>.</span>
           </div>
           <div

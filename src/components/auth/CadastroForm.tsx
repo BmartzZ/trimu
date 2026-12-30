@@ -213,7 +213,7 @@ export function CadastroForm({ disabled }: { disabled?: boolean }) {
             Ativar comparativos e acompanhamento financeiro{" "}
             <span className="font-normal text-ink-muted">(opcional)</span>
           </span>
-          Permite que a Trimu use de forma confidencial apenas os totais de
+          Permite que a Trimmu use de forma confidencial apenas os totais de
           faturamento (R$) para gerar comparativos do setor, alertas e
           recomendações para a sua barbearia. Você pode desligar quando quiser.{" "}
           <strong className="font-medium text-ink">

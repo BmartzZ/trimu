@@ -237,7 +237,7 @@ export function GaleriaUploadModal({
                 className="mt-0.5 h-4 w-4 rounded accent-accent shrink-0"
               />
               <span>
-                <strong>Obrigatório:</strong> confirmo que a pessoa da foto (ou ninguém identificável) autorizou exibir esta imagem na <strong>página da Trimu</strong>.
+                <strong>Obrigatório:</strong> confirmo que a pessoa da foto (ou ninguém identificável) autorizou exibir esta imagem na <strong>página da Trimmu</strong>.
               </span>
             </label>
             <label className="flex items-start gap-2.5 text-ink cursor-pointer">

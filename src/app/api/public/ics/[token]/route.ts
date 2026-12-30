@@ -44,7 +44,7 @@ export async function GET(
     apelido: string | null;
   } | null;
 
-  const summary = `${data.servico_nome_snapshot} — ${barbearia?.nome ?? "Trimu"}`;
+  const summary = `${data.servico_nome_snapshot} — ${barbearia?.nome ?? "Trimmu"}`;
   const desc = `Profissional: ${barbeiro?.apelido || barbeiro?.nome || ""}`;
   const location = barbearia?.endereco ?? "";
 

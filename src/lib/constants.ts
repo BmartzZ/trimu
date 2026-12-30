@@ -185,7 +185,7 @@ export const SUGESTOES_CUSTO_FIXO: {
   { nome: "Energia elétrica", categoria: "contas" },
   { nome: "Água", categoria: "contas" },
   { nome: "Internet / Wi-Fi", categoria: "internet_sistemas" },
-  { nome: "Sistemas / Trimu", categoria: "internet_sistemas" },
+  { nome: "Sistemas / Trimmu", categoria: "internet_sistemas" },
   { nome: "Produtos e descartáveis", categoria: "produtos" },
   { nome: "Anúncios / Tráfego pago", categoria: "marketing" },
   { nome: "Contador / MEI / DAS", categoria: "impostos_contabilidade" },

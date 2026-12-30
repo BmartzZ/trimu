@@ -60,7 +60,7 @@ export function validarConsentimentoGaleria(params: {
     return {
       ok: false,
       error:
-        "É obrigatório confirmar que a pessoa da foto autorizou a exibição na Trimu.",
+        "É obrigatório confirmar que a pessoa da foto autorizou a exibição na Trimmu.",
     };
   }
   if (!params.semMenorIdade) {

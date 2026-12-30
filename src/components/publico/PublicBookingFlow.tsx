@@ -1226,7 +1226,7 @@ export function PublicBookingFlow({
       )}
 
       <footer className="py-8 text-center text-xs text-ink-muted">
-        Agendamento por <strong className="text-ink">Trimu<span className="text-accent">.</span></strong> · Sua Barbearia. Seu Controle.
+        Agendamento por <strong className="text-ink">Trimmu<span className="text-accent">.</span></strong> · Sua Barbearia. Seu Controle.
       </footer>
 
       {modalGaleriaBarb && (

@@ -229,7 +229,7 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-solid px-4 text-sm font-semibold text-on-solid transition hover:bg-solid-hover disabled:opacity-60 cursor-pointer"
       >
         {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-        {loading ? "Entrando..." : "Entrar no Trimu"}
+        {loading ? "Entrando..." : "Entrar no Trimmu"}
       </button>
     </form>
   );

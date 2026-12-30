@@ -34,7 +34,7 @@ export async function sendBookingConfirmationEmail(
   }
 
   const from =
-    process.env.EMAIL_FROM?.trim() || "Trimu <onboarding@resend.dev>";
+    process.env.EMAIL_FROM?.trim() || "Trimmu <onboarding@resend.dev>";
 
   const html = `
   <div style="background:#09101d;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e7edf7;">
@@ -42,7 +42,7 @@ export async function sendBookingConfirmationEmail(
       <div style="height:3px;background:linear-gradient(90deg,#9f7531,#d4af6a,#f4d89b);"></div>
       <div style="padding:28px 24px;">
         <p style="margin:0;font-size:18px;font-weight:700;color:#ffffff;">
-          Trimu<span style="color:#d4af6a;">.</span>
+          Trimmu<span style="color:#d4af6a;">.</span>
         </p>
         <p style="margin:4px 0 0;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#d4af6a;">
           Sua Barbearia. Seu Controle.

@@ -165,7 +165,7 @@ export async function GET(request: Request) {
 
   // Excel multi-abas usando exceljs já instalado
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Trimu";
+  wb.creator = "Trimmu";
   wb.created = new Date();
 
   const addSheet = (name: string, rows: Record<string, unknown>[]) => {

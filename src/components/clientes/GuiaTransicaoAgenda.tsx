@@ -7,12 +7,12 @@ const PASSOS = [
   {
     numero: "1",
     texto:
-      "Importe sua lista de clientes acima — sua base já fica salva no Trimu.",
+      "Importe sua lista de clientes acima — sua base já fica salva no Trimmu.",
   },
   {
     numero: "2",
     texto:
-      "Troque o link da bio do Instagram e do WhatsApp pelo seu link do Trimu para que todo novo agendamento já caia aqui.",
+      "Troque o link da bio do Instagram e do WhatsApp pelo seu link do Trimmu para que todo novo agendamento já caia aqui.",
   },
   {
     numero: "3",
