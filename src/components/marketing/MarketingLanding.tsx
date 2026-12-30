@@ -4,23 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  CalendarCheck2,
+  Bell,
+  Building2,
   Check,
   ChevronDown,
   Crown,
-  LineChart,
-  MessageCircle,
-  Package,
-  Play,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Star,
+  User,
   Users,
-  Wallet,
+  X,
 } from "lucide-react";
 import {
-  calcularPerdaFaltas,
   calcularPrecoPorBarbeiros,
   deveMostrarAvaliacoesSite,
   type SiteConfigData,
@@ -28,6 +25,9 @@ import {
 import { LeadModal, type UtmData } from "@/components/marketing/LeadModal";
 import { WhatsAppFloat } from "@/components/marketing/WhatsAppFloat";
 import { CookieConsentBanner } from "@/components/marketing/CookieConsentBanner";
+import { HeroPhoneDemo } from "@/components/marketing/HeroPhoneDemo";
+import { PanelDemoShowcase } from "@/components/marketing/PanelDemoShowcase";
+import { DualCalculator } from "@/components/marketing/DualCalculator";
 
 export interface SiteAvaliacao {
   id: string;
@@ -37,22 +37,59 @@ export interface SiteAvaliacao {
   comentario: string;
 }
 
+const PRATICA_ITEMS = [
+  {
+    num: "01",
+    titulo: "Menos de 1 minuto para o cliente marcar",
+    texto:
+      "Sem baixar aplicativo, sem criar conta e sem lembrar senha. O cliente abre o link na bio do Instagram ou no WhatsApp, escolhe um ou mais serviços, vê os trabalhos reais de cada barbeiro e fecha o horário sozinho.",
+  },
+  {
+    num: "02",
+    titulo: "Nada de parar a máquina com a mão cheia de espuma",
+    texto:
+      "Enquanto você está no meio do degradê — ou mesmo de madrugada — a agenda continua aberta e fechando horários sem você precisar responder áudio por áudio.",
+  },
+  {
+    num: "03",
+    titulo: "Comissão, caixa e auditoria prontos no mesmo segundo",
+    texto:
+      "Dono e barbeiro enxergam exatamente o mesmo número. Produto calcula sobre o lucro, bebida fica com 0%, gorjeta não infla faturamento e comanda fechada nunca muda sem registro.",
+  },
+];
+
 const FAQ_ITEMS = [
   {
-    q: "Tem fidelidade ou multa para cancelar?",
-    a: "Não. Sem fidelidade e sem multa. Você cancela quando quiser e seus dados continuam sendo seus — com exportação completa em Excel ou JSON.",
+    q: "Meu cliente precisa baixar aplicativo?",
+    a: "Não. Tudo abre direto no navegador do celular, sem baixar nada, sem cadastro e sem senha. Ele só escolhe o serviço, o barbeiro, o horário e confirma.",
   },
   {
-    q: "Os dados da minha barbearia e dos meus clientes ficam seguros?",
-    a: "Sim. Cada barbearia fica totalmente isolada, com acesso protegido, registro de auditoria em ações sensíveis e backup. Nome, telefone e histórico dos seus clientes nunca são compartilhados.",
+    q: "Consigo trazer meus clientes de outro aplicativo?",
+    a: "Sim. Você importa sua lista (CSV ou Excel) com conferência antes de salvar, evitando duplicados. Os horários já marcados no app antigo terminam naturalmente em cerca de uma semana.",
   },
   {
-    q: "E se eu já uso outro aplicativo? Vou perder minha agenda?",
-    a: "A gente ajuda você a trazer sua lista de clientes com conferência antes de salvar. Os horários já marcados no app antigo terminam naturalmente em cerca de uma semana, enquanto os novos já caem no seu link da Trimmu.",
+    q: "E se minha equipe achar difícil usar?",
+    a: "Fechar uma comanda leva poucos toques no celular, e cada barbeiro ainda vê a própria evolução e comissão. Além disso, a gente acompanha o começo com você.",
   },
   {
-    q: "Como funcionam as formas de pagamento da assinatura?",
-    a: "Nesta fase inicial de validação, o acesso é liberado pelo nosso time após uma conversa rápida no WhatsApp. Aceitamos Pix e cartão mensalmente, conforme o tamanho da equipe.",
+    q: "Como funciona o Clube de assinatura sem dar prejuízo?",
+    a: "Serviços incluídos no plano aparecem marcados automaticamente na comanda; extras, bebidas e acompanhantes continuam cobrados normalmente. Você escolhe se a comissão vai para quem vendeu ou é rateada pelas visitas.",
+  },
+  {
+    q: "E se o cliente faltar ou cancelar em cima da hora?",
+    a: "Você define a antecedência mínima para cancelamento e remarcação online. Fora do prazo, o link bloqueia a alteração e manda o cliente falar com a barbearia. Clientes com faltas repetidas ganham alerta na agenda.",
+  },
+  {
+    q: "Todas as funções vêm liberadas em qualquer faixa?",
+    a: "Sim! Não escondemos comissão, lucro real ou Clube atrás de planos caros. Você paga pelo tamanho da equipe — sem taxa escondida por função.",
+  },
+  {
+    q: "Meus dados e dos meus clientes ficam seguros?",
+    a: "Sim. Cada barbearia é isolada das outras inclusive nas regras do banco de dados. Nome, WhatsApp e histórico dos seus clientes pertencem à sua barbearia e podem ser exportados em Excel ou JSON a qualquer hora.",
+  },
+  {
+    q: "Preciso de cartão para testar? Tem fidelidade?",
+    a: "Não precisa cadastrar cartão para conversar com nosso time e começar. Sem contrato de fidelidade, sem multa: você cancela quando quiser.",
   },
 ];
 
@@ -75,38 +112,24 @@ export function MarketingLanding({
   const [origemUtm, setOrigemUtm] = useState<UtmData>({});
   const [consentGranted, setConsentGranted] = useState(false);
 
-  // Calculadora de faltas
-  const [faltasMes, setFaltasMes] = useState(12);
-  const [valorMedio, setValorMedio] = useState(60);
-  const trackedCalcRef = useRef(false);
-
-  // Preço dinâmico (1–10+)
+  const [praticaOpen, setPraticaOpen] = useState(0);
   const [qtdBarbeiros, setQtdBarbeiros] = useState(2);
-
-  // Modal de Lead
+  const [faqOpen, setFaqOpen] = useState<number | null>(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTipo, setModalTipo] = useState<"teste_gratis" | "personalizado">("teste_gratis");
+  const trackedCalcRef = useRef(false);
 
-  // Vídeo lazy
-  const [videoAtivo, setVideoAtivo] = useState(false);
-
-  // FAQ accordion
-  const [faqOpen, setFaqOpen] = useState<number | null>(0);
-
-  // Controle da barra fixa mobile via IntersectionObserver
   const heroCtaRef = useRef<HTMLButtonElement>(null);
   const pricingCtaRef = useRef<HTMLButtonElement>(null);
+  const finalCtaRef = useRef<HTMLButtonElement>(null);
   const [otherCtaVisible, setOtherCtaVisible] = useState(true);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const sp = new URLSearchParams(window.location.search);
       const vParam = sp.get("v")?.toUpperCase();
-      if (vParam === "A" || vParam === "B") {
-        setVarianteAb(vParam);
-      } else {
-        setVarianteAb(Math.random() < 0.5 ? "A" : "B");
-      }
+      if (vParam === "A" || vParam === "B") setVarianteAb(vParam);
+      else setVarianteAb(Math.random() < 0.5 ? "A" : "B");
       setOrigemUtm({
         utm_source: sp.get("utm_source") ?? undefined,
         utm_medium: sp.get("utm_medium") ?? undefined,
@@ -129,10 +152,11 @@ export function MarketingLanding({
         }
         setOtherCtaVisible(visSet.size > 0);
       },
-      { threshold: 0.25 }
+      { threshold: 0.2 }
     );
-    if (heroCtaRef.current) io.observe(heroCtaRef.current);
-    if (pricingCtaRef.current) io.observe(pricingCtaRef.current);
+    [heroCtaRef.current, pricingCtaRef.current, finalCtaRef.current].forEach(
+      (el) => el && io.observe(el)
+    );
     return () => io.disconnect();
   }, []);
 
@@ -156,11 +180,6 @@ export function MarketingLanding({
     track(tipo === "personalizado" ? "clicou_personalizado" : "clicou_teste");
   }
 
-  const perda = useMemo(
-    () => calcularPerdaFaltas(faltasMes, valorMedio),
-    [faltasMes, valorMedio]
-  );
-
   const precoInfo = useMemo(
     () => calcularPrecoPorBarbeiros(qtdBarbeiros, config.precos_json),
     [qtdBarbeiros, config.precos_json]
@@ -168,20 +187,32 @@ export function MarketingLanding({
 
   const mostrarAvaliacoes = deveMostrarAvaliacoesSite(avaliacoes.length);
   const nomePiloto = config.mostrar_nome_piloto ? config.nome_piloto : "uma barbearia real";
+  const whatsappDigits = config.whatsapp_suporte.replace(/\D/g, "");
+  const heroWaHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent("Oi! Quero conhecer a Trimmu.")}`
+    : null;
 
   return (
     <div className="min-h-dvh bg-[#FAF8F3] text-[#35332F] selection:bg-[#85CED1]/40">
       {/* 1. TOPO FIXO */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0E3C40]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link href="/marketing" className="flex items-center gap-2.5 text-[#FAF8F3]">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#85CED1]/50 bg-[#14555A] text-sm font-black tracking-tighter text-[#FAF8F3]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#85CED1]/50 bg-[#14555A] text-sm font-black tracking-tighter">
               T
             </span>
             <span className="text-lg font-bold tracking-tight">
               Trimmu<span className="text-[#85CED1]">.</span>
             </span>
           </Link>
+
+          <nav className="hidden items-center gap-6 text-xs font-semibold text-[#FAF8F3]/80 md:flex">
+            <a href="#como-funciona" className="hover:text-[#85CED1] transition">Como funciona</a>
+            <a href="#o-painel" className="hover:text-[#85CED1] transition">O painel</a>
+            <a href="#precos" className="hover:text-[#85CED1] transition">Planos</a>
+            <a href="#duvidas" className="hover:text-[#85CED1] transition">Dúvidas</a>
+          </nav>
+
           <div className="flex items-center gap-2">
             <Link
               href="/login"
@@ -192,7 +223,7 @@ export function MarketingLanding({
             <button
               type="button"
               onClick={() => abrirLead("teste_gratis")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#85CED1] px-3.5 text-xs font-bold text-[#0E3C40] hover:bg-[#9cd9dc] transition sm:px-4 sm:text-sm cursor-pointer"
+              className="inline-flex h-9 items-center rounded-lg bg-[#85CED1] px-3.5 text-xs font-bold text-[#0E3C40] hover:bg-[#9cd9dc] transition sm:px-4 cursor-pointer"
             >
               Começar teste grátis
             </button>
@@ -200,25 +231,25 @@ export function MarketingLanding({
         </div>
       </header>
 
-      {/* 2. ABERTURA (HERO) — Petróleo escuro + Aqua Splash */}
+      {/* 2. HERO "SHOW, DON'T TELL" */}
       <section className="relative overflow-hidden bg-[#0E3C40] text-[#FAF8F3]">
         {config.hero_foto_url && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={config.hero_foto_url}
-            alt="Interior de barbearia parceira"
+            alt="Ambiente de barbearia"
             className="absolute inset-0 h-full w-full object-cover opacity-20"
           />
         )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E3C40]/70 via-[#0E3C40]/85 to-[#14555A]" />
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:items-center">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0E3C40] via-[#11484D] to-[#14555A]" />
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:items-center">
           <div className="space-y-5 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#85CED1]/35 bg-[#85CED1]/10 px-3.5 py-1 text-xs font-semibold text-[#85CED1]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#85CED1]/35 bg-[#85CED1]/12 px-3.5 py-1 text-xs font-semibold text-[#85CED1]">
               <Sparkles className="h-3.5 w-3.5" />
-              Feito dentro de uma barbearia real
+              Nasceu dentro de {nomePiloto} · A partir de R$ {config.precos_json[0]?.preco ?? 50}/mês
             </span>
 
-            <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-[1.08]">
+            <h1 className="text-3xl font-bold leading-[1.1] tracking-tight sm:text-5xl">
               {varianteAb === "B" ? (
                 <>
                   Os outros mostram o número.{" "}
@@ -228,18 +259,18 @@ export function MarketingLanding({
                 </>
               ) : (
                 <>
-                  O sistema que nasceu dentro de uma barbearia.{" "}
+                  Agenda, comanda e comissão sem discussão.{" "}
                   <span className="text-[#85CED1]">
-                    Agenda, comanda e comissão em um só lugar.
+                    Para você saber quanto sobra de verdade.
                   </span>
                 </>
               )}
             </h1>
 
-            <p className="max-w-xl text-base leading-relaxed text-[#FAF8F3]/82 sm:text-lg">
-              Para o dono que trabalha o dia inteiro e quer terminar a semana
-              sabendo exatamente quanto entrou, o que é de cada barbeiro e
-              quanto sobrou de verdade.
+            <p className="max-w-xl text-base leading-relaxed text-[#FAF8F3]/85 sm:text-lg">
+              Enquanto você está no meio do corte, seu cliente marca em 4 toques
+              — sem app, sem cadastro e sem senha. No fim do dia, o caixa e a
+              comissão já fecham prontos.
             </p>
 
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
@@ -252,300 +283,331 @@ export function MarketingLanding({
                 Começar teste grátis
                 <ArrowRight className="h-4 w-4" />
               </button>
-              <a
-                href="#calculadora"
-                className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-[#FAF8F3] hover:bg-white/10 transition"
-              >
-                Simular quanto sai em faltas
-              </a>
-            </div>
-            <p className="text-xs text-[#FAF8F3]/65">
-              A partir de R$ 50,00/mês · Sem fidelidade · Cancele quando quiser
-            </p>
-          </div>
-
-          {/* Espaço reservado p/ vídeo horizontal (até 1 min) com lazy load */}
-          <div className="lg:col-span-5">
-            <div className="relative aspect-video overflow-hidden rounded-2xl border border-[#85CED1]/30 bg-[#092629] shadow-2xl">
-              {videoAtivo && config.hero_video_url ? (
-                <video
-                  src={config.hero_video_url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="h-full w-full object-cover"
+              {heroWaHref ? (
+                <a
+                  href={heroWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => track("clicou_whatsapp", { motivo: "hero" })}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/25 px-5 text-sm font-semibold text-[#FAF8F3] hover:bg-white/10 transition"
                 >
-                  {config.hero_video_legenda_url && (
-                    <track
-                      kind="subtitles"
-                      srcLang="pt"
-                      label="Português"
-                      src={config.hero_video_legenda_url}
-                      default
-                    />
-                  )}
-                </video>
+                  Falar no WhatsApp
+                </a>
               ) : (
-                <div className="flex h-full flex-col justify-between p-5">
-                  <div className="flex items-center justify-between text-[11px] text-[#85CED1]">
-                    <span className="font-semibold">Prévia do painel (dados fictícios)</span>
-                    <span className="rounded bg-white/10 px-2 py-0.5 text-white/80">1 min</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="rounded-xl bg-white/8 p-3">
-                      <p className="text-[10px] text-white/65">Hoje</p>
-                      <p className="mt-1 text-base font-bold tabular-nums">12</p>
-                    </div>
-                    <div className="rounded-xl bg-white/8 p-3">
-                      <p className="text-[10px] text-white/65">Previsto</p>
-                      <p className="mt-1 text-base font-bold tabular-nums text-[#85CED1]">
-                        R$ 1.840
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-white/8 p-3">
-                      <p className="text-[10px] text-white/65">Para chamar</p>
-                      <p className="mt-1 text-base font-bold tabular-nums">3</p>
-                    </div>
-                  </div>
-                  {config.hero_video_url ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVideoAtivo(true);
-                        track("viu_video");
-                      }}
-                      className="mx-auto inline-flex items-center gap-2 rounded-full bg-[#85CED1] px-4 py-2 text-xs font-bold text-[#0E3C40] hover:bg-[#9cd9dc] cursor-pointer"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Assistir em 1 minuto
-                    </button>
-                  ) : (
-                    <p className="text-center text-[11px] text-white/60">
-                      Vídeo de apresentação entra aqui em breve
-                    </p>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => abrirLead("personalizado")}
+                  className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-[#FAF8F3] hover:bg-white/10 transition cursor-pointer"
+                >
+                  Falar com o nosso time
+                </button>
               )}
             </div>
+
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#FAF8F3]/75">
+              <span>• Sem app para o cliente</span>
+              <span>• Sem cadastro nem senha</span>
+              <span>• A gente configura com você</span>
+            </div>
+
+            {/* 3 pílulas de impacto direto */}
+            <div className="grid max-w-md grid-cols-3 gap-3 border-t border-white/15 pt-5">
+              <div>
+                <p className="text-xl font-bold text-[#85CED1]">24h</p>
+                <p className="text-[11px] text-[#FAF8F3]/70">agenda aberta</p>
+              </div>
+              <div>
+                <p className="text-xl font-bold text-[#FAF8F3]">4 toques</p>
+                <p className="text-[11px] text-[#FAF8F3]/70">cliente marca</p>
+              </div>
+              <div>
+                <p className="text-xl font-bold text-[#FAF8F3]">1 link</p>
+                <p className="text-[11px] text-[#FAF8F3]/70">Insta e Zap</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <HeroPhoneDemo
+              videoUrl={config.hero_video_url}
+              videoLegendaUrl={config.hero_video_legenda_url}
+              onPlayVideo={() => track("viu_video")}
+            />
           </div>
         </div>
       </section>
 
-      {/* 3. NOSSA HISTÓRIA + TELAS SIMULADAS (DADOS FICTÍCIOS) */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+      {/* 3. FLUXO VISUAL "CHAMA · MARCA · ORGANIZA" */}
+      <section id="como-funciona" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <div className="text-center max-w-2xl mx-auto space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
+            Como funciona
+          </p>
+          <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40] sm:text-3xl">
+            Chama. Marca. Organiza.
+          </h2>
+          <p className="text-sm text-[#35332F]/80">
+            Menos vai e volta no WhatsApp. Mais cadeiras cheias e comissão certa.
+          </p>
+        </div>
+
+        <div className="no-scrollbar mt-10 flex gap-4 overflow-x-auto pb-2 snap-x md:grid md:grid-cols-3 md:overflow-visible">
+          {[
+            {
+              etapa: "1. Chama",
+              titulo: "Cliente abre seu link na bio",
+              texto: "Vê capa, fotos reais dos trabalhos e escolhe 1 ou mais serviços — sem criar senha.",
+              chip: "Link exclusivo da sua loja",
+            },
+            {
+              etapa: "2. Marca",
+              titulo: "Escolhe o barbeiro e fecha a hora",
+              texto: "Já cai no primeiro dia livre, sem risco de horário encavalado e respeitando almoço e folgas.",
+              chip: "Zero conflito de agenda",
+            },
+            {
+              etapa: "3. Organiza",
+              titulo: "Apita no celular e já entra no caixa",
+              texto: "Barbeiro recebe notificação na hora e, ao fechar a comanda, a comissão já sai calculada.",
+              chip: "Comissão e caixa no automático",
+            },
+          ].map((c) => (
+            <div
+              key={c.etapa}
+              className="w-72 shrink-0 snap-start rounded-3xl border border-[#D4C9B6] bg-white p-6 shadow-sm md:w-auto flex flex-col justify-between gap-4"
+            >
+              <div className="space-y-2">
+                <span className="inline-flex rounded-full bg-[#85CED1]/25 px-3 py-1 text-xs font-bold text-[#14555A]">
+                  {c.etapa}
+                </span>
+                <h3 className="text-lg font-bold text-[#0E3C40]">{c.titulo}</h3>
+                <p className="text-sm leading-relaxed text-[#35332F]/80">{c.texto}</p>
+              </div>
+              <p className="border-t border-[#E5DCCB] pt-3 text-xs font-semibold text-[#14555A]">
+                ✓ {c.chip}
+              </p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-center text-[11px] text-[#35332F]/60 md:hidden">
+          Deslize para o lado →
+        </p>
+      </section>
+
+      {/* 4. DORES DA BANCADA + ACORDEÃO "NA PRÁTICA" */}
+      <section className="border-y border-[#E5DCCB] bg-[#E5DCCB]/35 py-16 sm:py-20">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center">
           <div className="space-y-4 lg:col-span-5">
             <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
-              Nossa história
+              Na prática
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40] sm:text-3xl">
-              Clareza, controle e alívio no fim do dia.
+              Sua barbearia não deveria começar o faturamento do zero todo mês.
             </h2>
-            <p className="text-sm leading-relaxed text-[#35332F]/85 sm:text-base">
-              A Trimmu nasceu dentro da rotina de {nomePiloto} — onde conferir
-              comanda, comissão e quem sumiu tomava tempo toda semana. Em vez de
-              encher a tela de gráfico difícil, criamos um jeito direto: abrir o
-              celular e já saber o próximo passo.
+            <p className="text-sm leading-relaxed text-[#35332F]/85">
+              Quando agenda, comanda, comissão e Clube ficam espalhados entre
+              papel, WhatsApp e planilha, você trabalha o dia inteiro e ainda
+              fica sem saber para onde foi o dinheiro.
             </p>
             {config.mostrar_resultado_piloto && config.resultado_piloto_texto && (
-              <div className="rounded-2xl border border-[#85CED1] bg-[#85CED1]/15 p-4 text-sm font-medium text-[#0E3C40]">
+              <div className="rounded-2xl border border-[#85CED1] bg-white p-4 text-sm font-semibold text-[#0E3C40]">
                 {config.resultado_piloto_texto}
               </div>
             )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 lg:col-span-7">
-            <div className="rounded-2xl border border-[#E5DCCB] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#14555A]">
-                Terça à tarde
-              </p>
-              <p className="mt-2 text-lg font-bold text-[#0E3C40]">
-                4 horários vagos
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-[#35332F]/80">
-                &ldquo;Sua terça está livre. Quer chamar 8 clientes?&rdquo;
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#E5DCCB] bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#14555A]">
-                Comissão clara
-              </p>
-              <p className="mt-2 text-lg font-bold tabular-nums text-[#0E3C40]">
-                R$ 1.240,00
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-[#35332F]/80">
-                Dono e barbeiro olham exatamente o mesmo número.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#E5DCCB] bg-[#E5DCCB]/45 p-4 shadow-sm">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#14555A]">
-                Cliente sumido
-              </p>
-              <p className="mt-2 text-lg font-bold text-[#0E3C40]">
-                João há 40 dias
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-[#35332F]/80">
-                1 toque para mandar mensagem pronta no WhatsApp.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. CALCULADORA DE FALTAS */}
-      <section id="calculadora" className="border-y border-[#E5DCCB] bg-[#E5DCCB]/35 py-16 sm:py-20">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <div className="rounded-3xl border border-[#D4C9B6] bg-[#FAF8F3] p-6 shadow-sm sm:p-8">
-            <div className="grid gap-8 md:grid-cols-2 md:items-center">
-              <div className="space-y-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
-                  Calculadora de faltas
-                </p>
-                <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40]">
-                  Quanto deixa de entrar com faltas sem aviso?
-                </h2>
-                <div className="space-y-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#35332F]">
-                      Faltas por mês na barbearia
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={500}
-                      value={faltasMes}
-                      onChange={(e) => {
-                        setFaltasMes(Number(e.target.value));
-                        if (!trackedCalcRef.current) {
-                          trackedCalcRef.current = true;
-                          track("usou_calculadora");
-                        }
-                      }}
-                      className="h-11 w-full rounded-xl border border-[#D4C9B6] bg-white px-3.5 text-sm font-semibold tabular-nums focus:border-[#14555A] focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#35332F]">
-                      Valor médio do atendimento (R$)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={5000}
-                      value={valorMedio}
-                      onChange={(e) => {
-                        setValorMedio(Number(e.target.value));
-                        if (!trackedCalcRef.current) {
-                          trackedCalcRef.current = true;
-                          track("usou_calculadora");
-                        }
-                      }}
-                      className="h-11 w-full rounded-xl border border-[#D4C9B6] bg-white px-3.5 text-sm font-semibold tabular-nums focus:border-[#14555A] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-4 rounded-2xl bg-[#14555A] p-6 text-[#FAF8F3]">
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-[#85CED1]">
-                    Deixam de entrar por mês
-                  </p>
-                  <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
-                    {formatReais(perda.mensal)}
-                  </p>
-                </div>
-                <div className="border-t border-white/15 pt-3 text-sm text-[#FAF8F3]/85">
-                  Em 12 meses, isso soma{" "}
-                  <strong className="tabular-nums text-[#85CED1]">
-                    {formatReais(perda.anual)}
-                  </strong>
-                  .
-                </div>
-                <p className="text-[11px] leading-snug text-[#FAF8F3]/65">
-                  Não prometemos zerar todas as faltas — mostramos o número real
-                  para você agir com antecedência e alerta de faltas repetidas.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => abrirLead("teste_gratis")}
-                  className="h-11 w-full rounded-xl bg-[#85CED1] text-sm font-bold text-[#0E3C40] hover:bg-[#9cd9dc] transition cursor-pointer"
+          <div className="space-y-2.5 lg:col-span-7">
+            {PRATICA_ITEMS.map((item, idx) => {
+              const open = praticaOpen === idx;
+              return (
+                <div
+                  key={item.num}
+                  className={`rounded-2xl border transition ${
+                    open
+                      ? "border-[#14555A] bg-white shadow-sm"
+                      : "border-[#D4C9B6] bg-[#FAF8F3]"
+                  }`}
                 >
-                  Quero reduzir minhas faltas
-                </button>
-              </div>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setPraticaOpen(idx)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-xs font-bold text-[#14555A]">
+                        {item.num}
+                      </span>
+                      <span className="text-sm font-bold text-[#0E3C40] sm:text-base">
+                        {item.titulo}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#14555A] transition ${
+                        open ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {open && (
+                    <p className="border-t border-[#E5DCCB] px-5 py-4 text-sm leading-relaxed text-[#35332F]/85">
+                      {item.texto}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* 5. O QUE RESOLVE */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <div className="max-w-2xl space-y-2">
+      {/* 5. "O OUTRO LADO DO BALCÃO" — DEMO INTERATIVA 3 ABAS */}
+      <section id="o-painel" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 space-y-8">
+        <div className="text-center max-w-2xl mx-auto space-y-2">
           <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
-            O que resolve no dia a dia
+            O outro lado do balcão
           </p>
           <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40] sm:text-3xl">
-            Tudo que a barbearia precisa, sem complicar a equipe.
+            Sua próxima rotina, vista por dentro.
           </h2>
+          <p className="text-sm text-[#35332F]/80">
+            Alterne as abas abaixo para ver como o painel entrega resposta clara em segundos.
+          </p>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <PanelDemoShowcase />
+      </section>
+
+      {/* 6. PARA SUA BARBEARIA (3 PERFIS DO PDF) */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <div className="grid gap-4 md:grid-cols-3">
           {[
             {
-              icon: CalendarCheck2,
-              titulo: "Agenda com link próprio",
-              desc: "Seu cliente marca em segundos pelo celular, sem criar senha. Falta e cancelamento ficam registrados.",
+              icon: User,
+              eyebrow: "01 · Autônomo",
+              titulo: "Para quem trabalha sozinho",
+              desc: "Organize horários enquanto corta e pare de misturar seu dinheiro pessoal com o da barbearia.",
             },
             {
-              icon: Wallet,
-              titulo: "Comissão sem discussão",
-              desc: "Cada barbeiro vê exatamente quanto fez em serviços, produtos e gorjetas. Fechamento rápido e limpo.",
+              icon: Users,
+              eyebrow: "02 · Equipe",
+              titulo: "Para quem cuida de barbeiros",
+              desc: "Agenda lado a lado, rodízio justo, comissão sem discussão e controle de produto por lucro.",
             },
             {
-              icon: LineChart,
-              titulo: "Dinheiro claro",
-              desc: "Separa o que entrou, taxa de cartão, imposto, custos fixos e o que sobra de verdade no fim do mês.",
+              icon: Building2,
+              eyebrow: "03 · Mais de uma casa",
+              titulo: "Para quem quer escalar",
+              desc: "Unidades isoladas no banco de dados, metas separadas por barbeiro e acompanhamento próximo.",
             },
-            {
-              icon: Crown,
-              titulo: "Clube que dá lucro",
-              desc: "Controle mensalidade, vencimento, visitas e rateio de comissão — sem lotar o sábado no prejuízo.",
-            },
-            {
-              icon: Package,
-              titulo: "Produtos e estoque",
-              desc: "Comissão calculada sobre a margem do produto (bebida com 0%), com alerta quando o estoque está baixo.",
-            },
-            {
-              icon: MessageCircle,
-              titulo: "Cliente que volta",
-              desc: "Identifica quem sumiu e já deixa a mensagem pronta para chamar no WhatsApp em 1 toque.",
-            },
-          ].map((item) => {
-            const Icon = item.icon;
+          ].map((p) => {
+            const Icon = p.icon;
             return (
-              <div
-                key={item.titulo}
-                className="rounded-2xl border border-[#E5DCCB] bg-white p-5 transition hover:border-[#85CED1]"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#85CED1]/22 text-[#14555A]">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <h3 className="mt-3.5 text-base font-bold text-[#0E3C40]">
-                  {item.titulo}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#35332F]/80">
-                  {item.desc}
-                </p>
+              <div key={p.eyebrow} className="rounded-2xl border border-[#E5DCCB] bg-white p-5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#14555A]">
+                    {p.eyebrow}
+                  </span>
+                  <Icon className="h-4 w-4 text-[#14555A]" />
+                </div>
+                <h3 className="text-base font-bold text-[#0E3C40]">{p.titulo}</h3>
+                <p className="text-sm leading-relaxed text-[#35332F]/80">{p.desc}</p>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 6. TROCA DE SISTEMA */}
-      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+      {/* 7. COMPARATIVO "NO IMPROVISO VS. COM A TRIMMU" */}
+      <section className="border-y border-[#E5DCCB] bg-white py-16 sm:py-20">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 space-y-8">
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40] sm:text-3xl">
+              No improviso vs. Com a Trimmu
+            </h2>
+            <p className="text-sm text-[#35332F]/80">
+              E sem esconder comissão, caixa ou Clube atrás de um plano caro.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-6 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#35332F]/65">
+                Sem a Trimmu
+              </p>
+              {[
+                "Parar o corte para responder áudio no WhatsApp",
+                "Cruzar agenda com planilha no domingo à noite",
+                "Discussão toda semana sobre valor da comissão",
+                "Clube lotando o sábado sem saber se deu lucro",
+                "Não saber quem sumiu nem onde a agenda está vazia",
+              ].map((t) => (
+                <p key={t} className="flex items-start gap-2.5 text-sm text-[#35332F]/80">
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-red-700/75" />
+                  <span>{t}</span>
+                </p>
+              ))}
+            </div>
+            <div className="rounded-2xl border border-[#14555A] bg-[#14555A] p-6 text-[#FAF8F3] space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#85CED1]">
+                Com a Trimmu
+              </p>
+              {[
+                "Cliente agenda 24h em 4 toques, sem senha",
+                "Fechamento de caixa e comissão no mesmo segundo",
+                "Dono e barbeiro olham o mesmo número auditado",
+                "Clube com regra clara, vencimento e extras pagos",
+                "Alerta pronto para chamar quem sumiu no WhatsApp",
+              ].map((t) => (
+                <p key={t} className="flex items-start gap-2.5 text-sm">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#85CED1]" />
+                  <span>{t}</span>
+                </p>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. CALCULADORA DUPLA INTERATIVA */}
+      <section id="calculadora" className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20">
+        <DualCalculator
+          onUsou={() => {
+            if (!trackedCalcRef.current) {
+              trackedCalcRef.current = true;
+              track("usou_calculadora");
+            }
+          }}
+          onClickCta={() => abrirLead("teste_gratis")}
+        />
+      </section>
+
+      {/* 9. CLUBE EM 4 PASSOS + TROCA DE SISTEMA + AVALIAÇÕES */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 space-y-6">
+        <div className="rounded-3xl border border-[#E5DCCB] bg-white p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14555A]">
+                <Crown className="h-3.5 w-3.5" />
+                Clube que dá lucro
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#0E3C40] sm:text-2xl">
+                Transforme cliente avulso em receita previsível sem prejuízo
+              </h2>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+            {[
+              ["1. Crie o plano", "Valor mensal, validade e quais serviços entram."],
+              ["2. Identificação automática", "Assinante ativo entra zerado na comanda com motivo Clube."],
+              ["3. Extras continuam pagos", "Produtos, bebidas e serviços fora do plano cobrados normal."],
+              ["4. Rateio sem erro", "Comissão para quem vendeu ou proporcional às visitas."],
+            ].map(([t, d]) => (
+              <div key={t} className="rounded-xl bg-[#FAF8F3] border border-[#E5DCCB] p-4">
+                <p className="font-bold text-[#0E3C40]">{t}</p>
+                <p className="mt-1 text-[#35332F]/80 leading-relaxed">{d}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col justify-between gap-6 rounded-3xl border border-[#D4C9B6] bg-[#E5DCCB]/45 p-6 sm:flex-row sm:items-center sm:p-8">
           <div className="max-w-2xl space-y-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#14555A]">
@@ -567,15 +629,12 @@ export function MarketingLanding({
             Conversar sobre migração
           </button>
         </div>
-      </section>
 
-      {/* 7. AVALIAÇÕES EM MOVIMENTO (oculta enquanto < 3 reais aprovadas!) */}
-      {mostrarAvaliacoes && (
-        <section className="border-y border-[#E5DCCB] bg-white py-14">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6">
-            <h2 className="text-center text-2xl font-bold text-[#0E3C40]">
+        {mostrarAvaliacoes && (
+          <div className="rounded-3xl border border-[#E5DCCB] bg-white p-6 space-y-4">
+            <h3 className="text-center text-xl font-bold text-[#0E3C40]">
               Quem usa a Trimmu no dia a dia
-            </h2>
+            </h3>
             <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2 snap-x">
               {avaliacoes.map((av) => (
                 <div
@@ -590,94 +649,93 @@ export function MarketingLanding({
                   <p className="text-sm leading-relaxed text-[#35332F]">
                     &ldquo;{av.comentario}&rdquo;
                   </p>
-                  <div className="text-xs text-[#35332F]/75">
-                    <strong className="text-[#0E3C40]">{av.nome_exibicao}</strong> ·{" "}
-                    {av.barbearia_nome}
-                  </div>
+                  <p className="text-xs text-[#35332F]/75">
+                    <strong className="text-[#0E3C40]">{av.nome_exibicao}</strong> · {av.barbearia_nome}
+                  </p>
                 </div>
               ))}
             </div>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* 8. PREÇO DINÂMICO (valores vindos da config — padrão do PDF de Marca) */}
+      {/* 10. PREÇOS DINÂMICOS DO PDF */}
       <section id="precos" className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="text-center space-y-2">
           <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
-            Planos claros
+            Planos e investimento
           </p>
           <h2 className="text-2xl font-bold tracking-tight text-[#0E3C40] sm:text-3xl">
             A partir de R$ {config.precos_json[0]?.preco ?? 50},00 por mês
           </h2>
           <p className="text-sm text-[#35332F]/80">
-            Quem trabalha sozinho entra pagando pouco e muda de faixa quando cresce.
+            Todas as funções liberadas desde o começo — você muda de faixa só quando a equipe crescer.
           </p>
         </div>
 
-        <div className="mt-8 rounded-3xl border border-[#D4C9B6] bg-white p-6 shadow-sm sm:p-8">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-[#0E3C40]">
-                Quantos profissionais trabalham na barbearia?
-              </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#85CED1]/25 px-3 py-1 text-xs font-bold text-[#14555A]">
-                <Users className="h-3.5 w-3.5" />
-                {qtdBarbeiros === 1 ? "1 profissional (autônomo)" : qtdBarbeiros >= 6 ? "6+ profissionais" : `${qtdBarbeiros} profissionais`}
-              </span>
-            </div>
+        <div className="mt-8 rounded-3xl border border-[#D4C9B6] bg-white p-6 shadow-sm sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#0E3C40]">
+              Quantos profissionais trabalham na barbearia?
+            </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#85CED1]/25 px-3 py-1 text-xs font-bold text-[#14555A]">
+              <Users className="h-3.5 w-3.5" />
+              {qtdBarbeiros === 1
+                ? "1 profissional (autônomo)"
+                : qtdBarbeiros >= 6
+                  ? "6+ profissionais"
+                  : `${qtdBarbeiros} profissionais`}
+            </span>
+          </div>
 
-            <div className="grid grid-cols-6 gap-2 sm:grid-cols-6">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setQtdBarbeiros(n)}
-                  className={`h-11 rounded-xl border text-sm font-bold tabular-nums transition cursor-pointer ${
-                    qtdBarbeiros === n
-                      ? "border-[#14555A] bg-[#14555A] text-[#FAF8F3]"
-                      : "border-[#E5DCCB] bg-[#FAF8F3] text-[#35332F] hover:border-[#14555A]/50"
-                  }`}
-                >
-                  {n === 6 ? "6+" : n}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col justify-between gap-5 border-t border-[#E5DCCB] pt-6 sm:flex-row sm:items-center">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#14555A]">
-                  {precoInfo.label}
-                </p>
-                <p className="mt-1 text-3xl font-bold tabular-nums text-[#0E3C40] sm:text-4xl">
-                  {precoInfo.sobConsulta
-                    ? config.preco_acima_texto
-                    : `${formatReais(precoInfo.preco!)}`}
-                  {!precoInfo.sobConsulta && (
-                    <span className="text-base font-normal text-[#35332F]/70">/mês</span>
-                  )}
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-[#35332F]/75">
-                  <Check className="h-3.5 w-3.5 text-[#14555A]" />
-                  Sem fidelidade. Cancele quando quiser.
-                </p>
-              </div>
+          <div className="grid grid-cols-6 gap-2">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
               <button
-                ref={pricingCtaRef}
+                key={n}
                 type="button"
-                onClick={() =>
-                  abrirLead(precoInfo.sobConsulta ? "personalizado" : "teste_gratis")
-                }
-                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#14555A] px-6 text-sm font-bold text-[#FAF8F3] hover:bg-[#0E3C40] transition cursor-pointer"
+                onClick={() => setQtdBarbeiros(n)}
+                className={`h-11 rounded-xl border text-sm font-bold tabular-nums transition cursor-pointer ${
+                  qtdBarbeiros === n
+                    ? "border-[#14555A] bg-[#14555A] text-[#FAF8F3]"
+                    : "border-[#E5DCCB] bg-[#FAF8F3] text-[#35332F] hover:border-[#14555A]/50"
+                }`}
               >
-                {precoInfo.sobConsulta ? "Falar com o nosso time" : "Começar teste grátis"}
-                <ArrowRight className="h-4 w-4" />
+                {n === 6 ? "6+" : n}
               </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col justify-between gap-5 border-t border-[#E5DCCB] pt-6 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#14555A]">
+                {precoInfo.label} · Tudo incluso
+              </p>
+              <p className="mt-1 text-3xl font-bold tabular-nums text-[#0E3C40] sm:text-4xl">
+                {precoInfo.sobConsulta
+                  ? config.preco_acima_texto
+                  : formatReais(precoInfo.preco!)}
+                {!precoInfo.sobConsulta && (
+                  <span className="text-base font-normal text-[#35332F]/70">/mês</span>
+                )}
+              </p>
+              <p className="mt-1 text-xs text-[#35332F]/75">
+                Sem cartão para conversar • Sem fidelidade • Sem taxa por função
+              </p>
             </div>
+            <button
+              ref={pricingCtaRef}
+              type="button"
+              onClick={() =>
+                abrirLead(precoInfo.sobConsulta ? "personalizado" : "teste_gratis")
+              }
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#14555A] px-6 text-sm font-bold text-[#FAF8F3] hover:bg-[#0E3C40] transition cursor-pointer"
+            >
+              {precoInfo.sobConsulta ? "Falar com o nosso time" : "Começar teste grátis"}
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
-        {/* 9. PERSONALIZADO / ACOMPANHAMENTO */}
         <div className="mt-4 flex flex-col justify-between gap-4 rounded-2xl border border-[#14555A]/25 bg-[#E5DCCB]/40 p-5 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-bold text-[#0E3C40]">
@@ -701,18 +759,18 @@ export function MarketingLanding({
         </div>
       </section>
 
-      {/* 10. DÚVIDAS (FAQ) */}
-      <section className="mx-auto max-w-3xl px-4 pb-16 sm:px-6 sm:pb-20">
+      {/* 11A. FAQ COMPLETO (2 COLUNAS NO DESKTOP — 8 OBJEÇÕES REAIS) */}
+      <section id="duvidas" className="mx-auto max-w-5xl px-4 pb-16 sm:px-6 sm:pb-20">
         <h2 className="mb-6 text-center text-2xl font-bold text-[#0E3C40]">
-          Dúvidas frequentes
+          O que perguntam antes de começar
         </h2>
-        <div className="space-y-2.5">
+        <div className="grid gap-3 md:grid-cols-2">
           {FAQ_ITEMS.map((item, idx) => {
             const open = faqOpen === idx;
             return (
               <div
                 key={item.q}
-                className="overflow-hidden rounded-2xl border border-[#E5DCCB] bg-white"
+                className="overflow-hidden rounded-2xl border border-[#E5DCCB] bg-white h-fit"
               >
                 <button
                   type="button"
@@ -737,17 +795,24 @@ export function MarketingLanding({
         </div>
       </section>
 
-      {/* FECHAMENTO ESCURO — Petróleo */}
-      <footer className="bg-[#0E3C40] text-[#FAF8F3] py-14 pb-28 sm:pb-14">
+      {/* 11B. CTA FINAL FORTE + RODAPÉ INSTITUCIONAL */}
+      <footer className="bg-[#0E3C40] text-[#FAF8F3] py-16 pb-28 sm:pb-16">
         <div className="mx-auto max-w-4xl px-4 text-center space-y-5 sm:px-6">
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Casa cheia só é bom negócio quando você sabe quanto sobra.
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#85CED1]/15 px-3 py-1 text-xs font-semibold text-[#85CED1]">
+            <Bell className="h-3.5 w-3.5" />
+            Pronto para testar na sua rotina
+          </span>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-4xl">
+            Vamos fechar sua primeira semana com clareza?
           </h2>
-          <p className="text-sm text-[#FAF8F3]/80">
-            Comece com o acompanhamento do nosso time e feche sua primeira semana com clareza.
+          <p className="mx-auto max-w-xl text-sm leading-relaxed text-[#FAF8F3]/80 sm:text-base">
+            Casa cheia só é bom negócio quando você sabe quanto sobra. Comece com
+            a ajuda do nosso time — sem cartão, sem fidelidade e com seus dados
+            sempre seus.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
             <button
+              ref={finalCtaRef}
               type="button"
               onClick={() => abrirLead("teste_gratis")}
               className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#85CED1] px-6 text-sm font-bold text-[#0E3C40] hover:bg-[#9cd9dc] transition cursor-pointer"
@@ -755,29 +820,45 @@ export function MarketingLanding({
               Começar teste grátis
               <ArrowRight className="h-4 w-4" />
             </button>
-            <Link
-              href="/login"
-              className="inline-flex h-12 items-center rounded-xl border border-white/25 px-6 text-sm font-semibold text-[#FAF8F3] hover:bg-white/10 transition"
-            >
-              Já tenho conta
-            </Link>
+            {heroWaHref ? (
+              <a
+                href={heroWaHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track("clicou_whatsapp", { motivo: "footer" })}
+                className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#1FA855] px-6 text-sm font-bold text-white hover:bg-[#198e47] transition"
+              >
+                Falar no WhatsApp
+              </a>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex h-12 items-center rounded-xl border border-white/25 px-6 text-sm font-semibold text-[#FAF8F3] hover:bg-white/10 transition"
+              >
+                Já tenho conta
+              </Link>
+            )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-4 border-t border-white/10 pt-8 text-xs text-[#FAF8F3]/65">
+
+          <div className="flex flex-wrap items-center justify-center gap-5 border-t border-white/10 pt-8 text-xs text-[#FAF8F3]/65">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-[#85CED1]" />
-              Seus dados pertencem à sua barbearia
+              Dados isolados por barbearia
             </span>
-            <Link href="/privacidade" className="hover:text-white underline">
-              Privacidade
-            </Link>
-            <Link href="/termos" className="hover:text-white underline">
-              Termos de uso
-            </Link>
+            <a href="#como-funciona" className="hover:text-white">Como funciona</a>
+            <a href="#o-painel" className="hover:text-white">O painel</a>
+            <a href="#precos" className="hover:text-white">Planos</a>
+            <a href="#duvidas" className="hover:text-white">Dúvidas</a>
+            <Link href="/login" className="hover:text-white">Entrar</Link>
+            <Link href="/privacidade" className="hover:text-white underline">Privacidade</Link>
+            <Link href="/termos" className="hover:text-white underline">Termos</Link>
           </div>
+          <p className="text-[11px] text-[#FAF8F3]/45">
+            © 2026 Trimmu · Clareza, controle e alívio para quem vive de barbearia.
+          </p>
         </div>
       </footer>
 
-      {/* 11 e 12. WhatsApp flutuante + barra fixa mobile */}
       <WhatsAppFloat
         whatsapp={config.whatsapp_suporte}
         horarioTexto={config.horario_atendimento}
@@ -788,7 +869,6 @@ export function MarketingLanding({
         onTrackWhatsApp={(motivo) => track("clicou_whatsapp", { motivo })}
       />
 
-      {/* 13. Formulário Etapa 1 */}
       <LeadModal
         open={modalOpen}
         tipo={modalTipo}
@@ -799,7 +879,6 @@ export function MarketingLanding({
         onSuccess={(t) => track("enviou_lead", { tipo: t })}
       />
 
-      {/* 14. Banner LGPD para medição de anúncios */}
       <CookieConsentBanner onChange={setConsentGranted} />
     </div>
   );
