@@ -17,6 +17,8 @@ export const SLUGS_RESERVADOS = new Set([
   "sobre",
   "termos",
   "privacidade",
+  "marketing",
+  "site",
   "public",
   "static",
   "assets",
