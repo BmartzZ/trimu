@@ -101,7 +101,7 @@ export function LeadModal({
             <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
               {tipo === "personalizado" ? "Plano personalizado" : "Teste guiado · Etapa 1"}
             </p>
-            <h3 className="mt-1 text-xl font-bold text-[#0E3C40]">
+            <h3 className="font-display mt-1 text-2xl font-bold tracking-[-0.02em] text-[#0E3C40]">
               {tipo === "personalizado"
                 ? "Falar com o nosso time"
                 : "Começar teste grátis"}

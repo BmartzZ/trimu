@@ -1,11 +1,10 @@
-import { Instrument_Serif } from "next/font/google";
+import { Bricolage_Grotesque } from "next/font/google";
 import "./marketing.css";
 
-const editorial = Instrument_Serif({
+const displayFont = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-editorial",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -14,5 +13,5 @@ export default function MarketingLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className={editorial.variable}>{children}</div>;
+  return <div className={displayFont.variable}>{children}</div>;
 }

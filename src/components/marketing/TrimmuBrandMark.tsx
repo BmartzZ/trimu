@@ -88,7 +88,7 @@ export function TrimmuBrandMark({
       {showWordmark && (
         <span className="flex flex-col leading-none">
           <span
-            className={`text-xl font-bold tracking-tight ${
+            className={`font-display text-[1.25rem] font-extrabold tracking-[-0.03em] ${
               isLight ? "text-[#14555A]" : "text-[#FAF8F3]"
             }`}
           >

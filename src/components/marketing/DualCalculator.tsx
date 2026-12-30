@@ -33,17 +33,17 @@ export function DualCalculator({
   const clubeMensal = Math.max(0, (Number(valorClube) || 0) * (Number(qtdAssinantes) || 0));
 
   return (
-    <div className="rounded-3xl border border-[#D4C9B6] bg-[#FAF8F3] p-6 shadow-sm sm:p-8 space-y-6">
+    <div className="rounded-3xl border border-[#D4C9B6] bg-white p-6 shadow-[0_20px_50px_-28px_rgba(20,85,90,0.22)] sm:p-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#14555A]">
-            Simule na sua barbearia
+            Faça a conta do que escapa
           </p>
-          <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-[#0E3C40]">
-            Faça a conta em 5 segundos
+          <h2 className="font-display mt-0.5 text-2xl font-bold tracking-[-0.02em] text-[#0E3C40] sm:text-3xl">
+            Quanto fica na mesa todo mês?
           </h2>
         </div>
-        <div className="inline-flex rounded-xl border border-[#D4C9B6] bg-white p-1 text-xs font-bold">
+        <div className="inline-flex rounded-xl border border-[#D4C9B6] bg-[#FAF8F3] p-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => setAba("faltas")}
@@ -110,10 +110,10 @@ export function DualCalculator({
 
           <div className="space-y-4 rounded-2xl bg-[#14555A] p-6 text-[#FAF8F3]">
             <div>
-              <p className="text-xs uppercase tracking-wider text-[#85CED1]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#85CED1]">
                 Deixam de entrar por mês
               </p>
-              <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
+              <p className="font-display mt-1 text-3xl font-extrabold tabular-nums tracking-[-0.03em] sm:text-4xl">
                 {formatReais(perda.mensal)}
               </p>
             </div>
@@ -176,10 +176,10 @@ export function DualCalculator({
 
           <div className="space-y-4 rounded-2xl bg-[#14555A] p-6 text-[#FAF8F3]">
             <div>
-              <p className="text-xs uppercase tracking-wider text-[#85CED1]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#85CED1]">
                 Receita recorrente estimada por mês
               </p>
-              <p className="mt-1 text-3xl font-bold tabular-nums sm:text-4xl">
+              <p className="font-display mt-1 text-3xl font-extrabold tabular-nums tracking-[-0.03em] sm:text-4xl">
                 {formatReais(clubeMensal)}
               </p>
             </div>

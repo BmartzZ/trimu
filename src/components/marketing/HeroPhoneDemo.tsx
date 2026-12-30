@@ -244,7 +244,7 @@ export function HeroPhoneDemo({
                 Entrou hoje
               </p>
               <div className="mt-1 flex items-baseline justify-between gap-2">
-                <p className="font-editorial text-4xl leading-none tabular-nums text-[#14555A]">
+                <p className="font-display text-[2.35rem] font-extrabold leading-none tracking-[-0.03em] tabular-nums text-[#14555A]">
                   {resumo.entrou}
                 </p>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#85CED1]/25 px-2.5 py-0.5 text-[10px] font-bold text-[#14555A]">
@@ -345,7 +345,7 @@ export function HeroPhoneDemo({
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#14555A]">
                     Barbearia Exemplo
                   </p>
-                  <p className="font-editorial text-2xl leading-tight text-[#14555A]">
+                  <p className="font-display text-xl font-bold leading-tight tracking-[-0.02em] text-[#14555A]">
                     {passo === 1 && "Escolha o serviço"}
                     {passo === 2 && "Escolha o barbeiro"}
                     {passo === 3 && "Escolha o horário"}

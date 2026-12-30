@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Instrument_Serif } from "next/font/google";
+import { Bricolage_Grotesque } from "next/font/google";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_SITE_CONFIG, type SiteConfigData } from "@/lib/marketing-config";
 import {
@@ -8,11 +8,10 @@ import {
 } from "@/components/marketing/MarketingLanding";
 import "./marketing/marketing.css";
 
-const editorial = Instrument_Serif({
+const displayFont = Bricolage_Grotesque({
   subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-editorial",
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -78,7 +77,7 @@ export default async function HomePage() {
   }
 
   return (
-    <div className={editorial.variable}>
+    <div className={displayFont.variable}>
       <MarketingLanding config={config} avaliacoes={avaliacoes} />
     </div>
   );

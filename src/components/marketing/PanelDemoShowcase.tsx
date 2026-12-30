@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, MessageCircle, Wallet } from "lucide-react";
+import { CalendarDays, Check, MessageCircle, Wallet } from "lucide-react";
 
 type Aba = "agenda" | "comissao" | "sumidos";
 
 export function PanelDemoShowcase() {
   const [aba, setAba] = useState<Aba>("agenda");
+  const [msgExemploId, setMsgExemploId] = useState<string | null>(null);
 
   return (
     <div className="space-y-5">
@@ -39,18 +40,18 @@ export function PanelDemoShowcase() {
       </div>
 
       {/* Moldura realista de painel */}
-      <div className="overflow-hidden rounded-3xl border border-[#D4C9B6] bg-white shadow-md">
+      <div className="overflow-hidden rounded-3xl border border-[#D4C9B6] bg-white shadow-[0_20px_50px_-24px_rgba(20,85,90,0.2)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DCCB] bg-[#FAF8F3] px-5 py-3 text-[11px]">
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-[#D4C9B6]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#D4C9B6]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#85CED1]" />
-            <span className="ml-2 font-semibold text-[#35332F]/75">
+            <span className="ml-2 font-semibold text-[#35332F]/80">
               Barbearia Central · Visão do dono
             </span>
           </div>
           <span className="rounded-full bg-[#E5DCCB]/75 px-2.5 py-0.5 font-semibold text-[#35332F]">
-            Ambiente demonstrativo (dados fictícios)
+            Dados fictícios para demonstração
           </span>
         </div>
 
@@ -58,21 +59,21 @@ export function PanelDemoShowcase() {
           {aba === "agenda" && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-2xl bg-[#FAF8F3] p-3.5 border border-[#E5DCCB]">
-                  <p className="text-[11px] text-[#35332F]/65">Já entrou hoje</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[#14555A]">R$ 680</p>
+                <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3.5">
+                  <p className="text-[11px] font-medium text-[#35332F]/70">Já entrou hoje</p>
+                  <p className="font-display mt-1 text-xl font-bold tabular-nums text-[#14555A]">R$ 680</p>
                 </div>
-                <div className="rounded-2xl bg-[#FAF8F3] p-3.5 border border-[#E5DCCB]">
-                  <p className="text-[11px] text-[#35332F]/65">Falta receber</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0E3C40]">R$ 345</p>
+                <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3.5">
+                  <p className="text-[11px] font-medium text-[#35332F]/70">Falta receber</p>
+                  <p className="font-display mt-1 text-xl font-bold tabular-nums text-[#0E3C40]">R$ 345</p>
                 </div>
-                <div className="rounded-2xl bg-[#FAF8F3] p-3.5 border border-[#E5DCCB]">
-                  <p className="text-[11px] text-[#35332F]/65">Atendimentos</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0E3C40]">14</p>
+                <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3.5">
+                  <p className="text-[11px] font-medium text-[#35332F]/70">Atendimentos</p>
+                  <p className="font-display mt-1 text-xl font-bold tabular-nums text-[#0E3C40]">14</p>
                 </div>
-                <div className="rounded-2xl bg-[#85CED1]/20 p-3.5 border border-[#85CED1]/60">
-                  <p className="text-[11px] text-[#14555A]">Horários vagos</p>
-                  <p className="mt-1 text-lg font-bold tabular-nums text-[#0E3C40]">3</p>
+                <div className="rounded-2xl border border-[#85CED1]/70 bg-[#85CED1]/18 p-3.5">
+                  <p className="text-[11px] font-semibold text-[#14555A]">3 horários vagos</p>
+                  <p className="font-display mt-1 text-xl font-bold tabular-nums text-[#0E3C40]">R$ 165</p>
                 </div>
               </div>
               <div className="divide-y divide-[#E5DCCB] rounded-2xl border border-[#E5DCCB]">
@@ -131,7 +132,7 @@ export function PanelDemoShowcase() {
                       <p>Produtos: {c.prod}</p>
                       <p>Extra: {c.gorj}</p>
                     </div>
-                    <p className="border-t border-current/15 pt-2 text-lg font-bold tabular-nums">
+                    <p className="font-display border-t border-current/15 pt-2 text-2xl font-bold tabular-nums">
                       {c.total}
                     </p>
                   </div>
@@ -146,25 +147,39 @@ export function PanelDemoShowcase() {
           {aba === "sumidos" && (
             <div className="space-y-3">
               <p className="text-xs font-semibold text-[#14555A]">
-                Estes clientes já costumam cortar a cada 25 dias — e ainda não voltaram:
+                Estes clientes costumam cortar a cada 25 dias — e já passaram do prazo:
               </p>
               <div className="divide-y divide-[#E5DCCB] rounded-2xl border border-[#E5DCCB]">
                 {[
-                  { nome: "João Silva", dias: "42 dias sem vir", serv: "Corte degradê" },
-                  { nome: "Marcos Oliveira", dias: "38 dias sem vir", serv: "Corte + Barba" },
-                  { nome: "Gabriel Costa", dias: "34 dias sem vir", serv: "Barba terapia" },
-                ].map((c) => (
-                  <div key={c.nome} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
-                    <div>
-                      <p className="font-bold text-[#0E3C40]">{c.nome}</p>
-                      <p className="text-[#35332F]/70">{c.dias} · último: {c.serv}</p>
+                  { id: "joao", nome: "João Silva", dias: "42 dias sem vir", serv: "Corte degradê", msg: "Oi, João! Faz 42 dias desde o seu último degradê. Quer segurar um horário essa semana?" },
+                  { id: "marcos", nome: "Marcos Oliveira", dias: "38 dias sem vir", serv: "Corte + Barba", msg: "Fala, Marcos! Tudo certo? Temos vaga na terça à tarde pra dar aquele talento no corte e na barba." },
+                  { id: "gabriel", nome: "Gabriel Costa", dias: "34 dias sem vir", serv: "Barba terapia", msg: "Oi, Gabriel! Já faz um mês da última barba terapia. Quer agendar direto pelo nosso link?" },
+                ].map((c) => {
+                  const ativo = msgExemploId === c.id;
+                  return (
+                    <div key={c.id} className="px-4 py-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-[#0E3C40]">{c.nome}</p>
+                          <p className="text-[#35332F]/75">{c.dias} · último: {c.serv}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMsgExemploId(ativo ? null : c.id)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1FA855] px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#198e47] cursor-pointer"
+                        >
+                          {ativo ? <Check className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
+                          {ativo ? "Mensagem pronta" : "Chamar no WhatsApp"}
+                        </button>
+                      </div>
+                      {ativo && (
+                        <p className="mt-2.5 rounded-xl border border-[#E5DCCB] bg-[#FAF8F3] px-3 py-2 text-[11px] leading-snug text-[#35332F]">
+                          &ldquo;{c.msg}&rdquo;
+                        </p>
+                      )}
                     </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1FA855] px-3 py-1.5 text-[11px] font-bold text-white">
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Chamar no WhatsApp
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -173,14 +188,17 @@ export function PanelDemoShowcase() {
 
       {/* 3 pílulas de benefício */}
       <div className="flex flex-wrap justify-center gap-2 text-xs font-semibold text-[#14555A]">
-        <span className="rounded-full border border-[#85CED1] bg-[#85CED1]/18 px-3.5 py-1.5">
-          • Zero horário encavalado
+        <span className="rounded-full border border-[#D4C9B6] bg-white px-3.5 py-1.5 shadow-xs">
+          <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#85CED1] align-middle" />
+          Zero horário encavalado
         </span>
-        <span className="rounded-full border border-[#85CED1] bg-[#85CED1]/18 px-3.5 py-1.5">
-          • Comissão igual para dono e barbeiro
+        <span className="rounded-full border border-[#D4C9B6] bg-white px-3.5 py-1.5 shadow-xs">
+          <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#85CED1] align-middle" />
+          Comissão igual para dono e barbeiro
         </span>
-        <span className="rounded-full border border-[#85CED1] bg-[#85CED1]/18 px-3.5 py-1.5">
-          • Baixa no Pix ou dinheiro em 1 toque
+        <span className="rounded-full border border-[#D4C9B6] bg-white px-3.5 py-1.5 shadow-xs">
+          <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#85CED1] align-middle" />
+          Baixa no Pix ou dinheiro em 1 toque
         </span>
       </div>
     </div>
