@@ -879,7 +879,6 @@ export function MarketingLanding({
             <TrimmuBrandMark
               size={38}
               variant="dark"
-              provisionalLabel="nome em validação"
             />
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#85CED1]/30 bg-[#85CED1]/12 px-3 py-1 text-xs font-semibold text-[#85CED1]">
@@ -937,7 +936,7 @@ export function MarketingLanding({
             <Link href="/termos" className="underline hover:text-white">Termos</Link>
           </div>
           <p className="text-[11px] text-[#FAF8F3]/48">
-            © 2026 Trimmu (nome em validação) · Clareza, controle e alívio para quem vive de barbearia.
+            © 2026 Trimmu · Clareza, controle e alívio para quem vive de barbearia.
           </p>
         </div>
       </footer>
