@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Clock,
   Crown,
+  Image as ImageIcon,
   Package,
   Receipt,
   Scissors,
@@ -17,6 +18,7 @@ const TABS = [
   { href: "/app/config/barbearia", label: "Barbearia", icon: Settings },
   { href: "/app/config/horarios", label: "Horários", icon: Clock },
   { href: "/app/config/servicos", label: "Serviços", icon: Scissors },
+  { href: "/app/config/galeria", label: "Galeria", icon: ImageIcon },
   { href: "/app/estoque", label: "Estoque", icon: Package },
   { href: "/app/clube", label: "Clube", icon: Crown },
   { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users },

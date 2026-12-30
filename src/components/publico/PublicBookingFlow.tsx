@@ -30,6 +30,11 @@ import {
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TrimuLogo } from "@/components/ui/TrimuLogo";
+import {
+  GaleriaCarrossel,
+  type PublicGaleriaFoto,
+} from "@/components/publico/GaleriaCarrossel";
+import { GaleriaBarbeiroModal } from "@/components/publico/GaleriaBarbeiroModal";
 import type { OrigemCliente } from "@/types/database";
 
 const CATEGORIA_LABELS: Record<string, string> = {
@@ -64,6 +69,7 @@ interface PublicServico {
   duracao_min: number;
   preco_centavos: number;
   categoria_padrao?: string | null;
+  foto_url?: string | null;
 }
 
 interface PublicBarbeiro {
@@ -108,6 +114,8 @@ export function PublicBookingFlow({
   servicos,
   barbeiros,
   barbeiroServicos = [],
+  galeriaLoja = [],
+  galeriaPorBarbeiro = {},
   dateOptions,
   origemInicial = null,
 }: {
@@ -115,10 +123,13 @@ export function PublicBookingFlow({
   servicos: PublicServico[];
   barbeiros: PublicBarbeiro[];
   barbeiroServicos?: VinculoBarbeiroServico[];
+  galeriaLoja?: PublicGaleriaFoto[];
+  galeriaPorBarbeiro?: Record<string, PublicGaleriaFoto[]>;
   dateOptions: DateOption[];
   origemInicial?: OrigemCliente | null;
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [modalGaleriaBarb, setModalGaleriaBarb] = useState<PublicBarbeiro | null>(null);
   // C6: múltiplos serviços no mesmo horário
   const [selectedServicos, setSelectedServicos] = useState<PublicServico[]>([]);
   const [barbeiroId, setBarbeiroId] = useState<string>("qualquer");
@@ -464,9 +475,11 @@ export function PublicBookingFlow({
           </div>
         )}
 
-        {/* PASSO 1: SERVIÇOS (C6 multi-seleção + C12 agrupados por categoria) */}
+        {/* PASSO 1: SERVIÇOS (C6 multi-seleção + C12 agrupados por categoria + Carrossel Nossos trabalhos) */}
         {step === 1 && servicos.length > 0 && barbeiros.length > 0 && (
           <section className="animate-trimu-fade space-y-5">
+            {galeriaLoja.length > 0 && <GaleriaCarrossel fotos={galeriaLoja} />}
+
             <div>
               <h2 className="text-xl font-bold tracking-tight text-ink">
                 Escolha o serviço
@@ -506,6 +519,15 @@ export function PublicBookingFlow({
                             >
                               {selected && <Check className="h-3.5 w-3.5" />}
                             </span>
+                            {s.foto_url && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={s.foto_url}
+                                alt={s.nome}
+                                loading="lazy"
+                                className="h-12 w-12 shrink-0 rounded-xl border border-border-subtle object-cover"
+                              />
+                            )}
                             <div className="min-w-0">
                               <p className="font-semibold text-ink">{s.nome}</p>
                               {s.descricao && (
@@ -605,48 +627,84 @@ export function PublicBookingFlow({
 
                 {barbeirosDisponiveis.map((b) => {
                   const selected = barbeiroId === b.id;
+                  const fotosBarb = galeriaPorBarbeiro[b.id] ?? [];
                   return (
-                    <button
+                    <div
                       key={b.id}
-                      type="button"
-                      onClick={() => {
-                        setBarbeiroId(b.id);
-                        setSelectedSlot(null);
-                        setSlotError(null);
-                        setAutoFoundOnce(false);
-                        setLoadingSlots(true);
-                        setStep(3);
-                      }}
-                      className={`flex items-center gap-3.5 rounded-2xl border p-4 text-left shadow-calm transition cursor-pointer ${
+                      className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-calm transition ${
                         selected
                           ? "border-accent bg-accent-soft/60"
                           : "border-border-subtle bg-surface hover:border-accent/60"
                       }`}
                     >
-                      {b.foto_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={b.foto_url}
-                          alt={b.apelido || b.nome}
-                          className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
-                        />
-                      ) : (
-                        <span
-                          className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                          style={{ backgroundColor: b.cor_agenda }}
-                        >
-                          {getInitials(b.nome)}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-ink">
-                          {b.apelido || b.nome}
-                        </p>
-                        {b.apelido && (
-                          <p className="truncate text-xs text-ink-muted">{b.nome}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBarbeiroId(b.id);
+                          setSelectedSlot(null);
+                          setSlotError(null);
+                          setAutoFoundOnce(false);
+                          setLoadingSlots(true);
+                          setStep(3);
+                        }}
+                        className="flex w-full items-center gap-3.5 text-left cursor-pointer"
+                      >
+                        {b.foto_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={b.foto_url}
+                            alt={b.apelido || b.nome}
+                            className="h-11 w-11 shrink-0 rounded-xl border border-border-subtle object-cover"
+                          />
+                        ) : (
+                          <span
+                            className="barber-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                            style={{ backgroundColor: b.cor_agenda }}
+                          >
+                            {getInitials(b.nome)}
+                          </span>
                         )}
-                      </div>
-                    </button>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-ink">
+                            {b.apelido || b.nome}
+                          </p>
+                          {b.apelido && (
+                            <p className="truncate text-xs text-ink-muted">{b.nome}</p>
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Até 3 miniaturas paradas dos trabalhos do barbeiro (toque abre galeria) */}
+                      {fotosBarb.length > 0 && (
+                        <div className="space-y-1.5 border-t border-border-subtle/70 pt-2.5">
+                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                            {fotosBarb.slice(0, 3).map((foto) => (
+                              <button
+                                key={foto.id}
+                                type="button"
+                                onClick={() => setModalGaleriaBarb(b)}
+                                className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-canvas cursor-pointer hover:border-accent"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={foto.thumb_url || foto.url}
+                                  alt={foto.legenda || b.apelido || b.nome}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover"
+                                />
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setModalGaleriaBarb(b)}
+                              className="ml-auto shrink-0 rounded-lg border border-border-subtle bg-input px-2.5 py-1.5 text-[11px] font-semibold text-accent-ink hover:border-accent cursor-pointer"
+                            >
+                              Ver trabalhos ({fotosBarb.length})
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -1170,6 +1228,23 @@ export function PublicBookingFlow({
       <footer className="py-8 text-center text-xs text-ink-muted">
         Agendamento por <strong className="text-ink">Trimu<span className="text-accent">.</span></strong> · Sua Barbearia. Seu Controle.
       </footer>
+
+      {modalGaleriaBarb && (
+        <GaleriaBarbeiroModal
+          open={Boolean(modalGaleriaBarb)}
+          barbeiroNome={modalGaleriaBarb.apelido || modalGaleriaBarb.nome}
+          fotos={galeriaPorBarbeiro[modalGaleriaBarb.id] ?? []}
+          onClose={() => setModalGaleriaBarb(null)}
+          onAgendar={() => {
+            setBarbeiroId(modalGaleriaBarb.id);
+            setSelectedSlot(null);
+            setSlotError(null);
+            setAutoFoundOnce(false);
+            setLoadingSlots(true);
+            setStep(3);
+          }}
+        />
+      )}
     </div>
   );
 }

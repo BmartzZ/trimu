@@ -22,6 +22,7 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MeuAlmocoCard } from "@/components/conta/MeuAlmocoCard";
 import { AdminPinCard } from "@/components/conta/AdminPinCard";
 import { MfaCard } from "@/components/conta/MfaCard";
+import { MinhasFotosCard } from "@/components/conta/MinhasFotosCard";
 import type { PapelUsuario } from "@/types/database";
 
 interface ContaViewProps {
@@ -724,6 +725,8 @@ export function ContaView({
           </div>
         </form>
       </section>
+
+      {temBarbeiro && <MinhasFotosCard />}
 
       {isDono && (
         <>

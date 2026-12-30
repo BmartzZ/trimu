@@ -18,6 +18,7 @@ import { centavosToInput, formatBRL, parseBRLToCentavos } from "@/lib/money";
 import { buildPartialPatch } from "@/lib/patch-diff";
 import { Switch } from "@/components/ui/Switch";
 import { ModalConfirmarExclusao } from "@/components/ui/ModalConfirmarExclusao";
+import { ServicoFotoField } from "@/components/config/ServicoFotoField";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { Servico, TipoServico } from "@/types/database";
 
@@ -727,6 +728,26 @@ export function ServicosManager({ initialServicos }: { initialServicos: Servico[
                     </div>
                   )}
                 </div>
+              )}
+
+              {form.tipo === "servico" && form.id && (
+                <ServicoFotoField
+                  servicoId={form.id}
+                  fotoUrl={
+                    ((servicos.find((s) => s.id === form.id) as Servico & { foto_url?: string | null })
+                      ?.foto_url) ?? null
+                  }
+                  onChange={(novaUrl) => {
+                    setServicos((prev) =>
+                      prev.map((s) =>
+                        s.id === form.id
+                          ? ({ ...s, foto_url: novaUrl } as Servico)
+                          : s
+                      )
+                    );
+                    router.refresh();
+                  }}
+                />
               )}
 
               {form.tipo === "servico" && (
