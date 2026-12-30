@@ -1,0 +1,87 @@
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, "Times New Roman", serif;
+}
+
+.marketing-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(229, 220, 203, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(229, 220, 203, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.marketing-linen-bg {
+  background-image: radial-gradient(rgba(20, 85, 90, 0.055) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes mkt-float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes mkt-float-reverse {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes mkt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mkt-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-mkt-float {
+  animation: mkt-float-slow 5.5s ease-in-out infinite;
+}
+
+.animate-mkt-float-rev {
+  animation: mkt-float-reverse 6.2s ease-in-out infinite;
+}
+
+.animate-mkt-rise {
+  animation: mkt-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-mkt-rise-delay {
+  animation: mkt-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.animate-mkt-marquee {
+  animation: mkt-marquee 26s linear infinite;
+}
+
+.animate-mkt-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mkt-float,
+  .animate-mkt-float-rev,
+  .animate-mkt-rise,
+  .animate-mkt-rise-delay,
+  .animate-mkt-marquee {
+    animation: none !important;
+  }
+}

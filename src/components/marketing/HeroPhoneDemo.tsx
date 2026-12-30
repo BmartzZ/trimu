@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Check, Play, RotateCcw, Sparkles } from "lucide-react";
+import { Bell, Check, ChevronRight, Play, RotateCcw, Wallet } from "lucide-react";
 
 const SERVICOS = [
   { nome: "Corte degradê", duracao: "40 min", preco: "R$ 55" },
@@ -11,8 +11,8 @@ const SERVICOS = [
 
 const BARBEIROS = [
   { nome: "Rafael", tag: "Degradê · Navalhado", cor: "#14555A" },
-  { nome: "Diego", tag: "Barba · Clássico", cor: "#2D6A6F" },
-  { nome: "Qualquer livre", tag: "Mais horários hoje", cor: "#4B6F73" },
+  { nome: "Diego", tag: "Barba · Clássico", cor: "#21696E" },
+  { nome: "Qualquer livre", tag: "Mais horários hoje", cor: "#3E6B6F" },
 ];
 
 const HORARIOS = ["10:30", "14:00", "16:30", "18:00"];
@@ -32,19 +32,44 @@ export function HeroPhoneDemo({
   const [barbeiro, setBarbeiro] = useState(BARBEIROS[0]);
   const [hora, setHora] = useState(HORARIOS[1]);
 
-  function reiniciar() {
-    setPasso(1);
-  }
-
   return (
-    <div className="mx-auto w-full max-w-[320px] space-y-3">
+    <div className="relative mx-auto w-full max-w-[330px] lg:max-w-[340px]">
+      {/* Aura luminosa Aqua Splash atrás do aparelho */}
+      <div className="pointer-events-none absolute -inset-6 rounded-full bg-[#85CED1]/18 blur-3xl" />
+
+      {/* Card flutuante superior esquerdo — desktop */}
+      <div className="animate-mkt-float pointer-events-none absolute -left-16 top-12 z-20 hidden w-48 rounded-2xl border border-[#85CED1]/35 bg-[#0A2C30]/92 p-3 text-[#FAF8F3] shadow-2xl backdrop-blur-md xl:block">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#85CED1]/20 text-[#85CED1]">
+            <Bell className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-[#85CED1]">Novo horário · 14:30</p>
+            <p className="truncate text-[11px] font-semibold">Corte + Barba · R$ 95</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Card flutuante inferior direito — desktop */}
+      <div className="animate-mkt-float-rev pointer-events-none absolute -right-10 bottom-16 z-20 hidden w-48 rounded-2xl border border-[#E5DCCB] bg-[#FAF8F3] p-3 text-[#35332F] shadow-2xl xl:block">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#14555A] text-[#FAF8F3]">
+            <Wallet className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-[#14555A]">Comissão fechada</p>
+            <p className="truncate text-[11px] font-bold text-[#0E3C40]">Cada um já viu a sua</p>
+          </div>
+        </div>
+      </div>
+
       {videoUrl && (
-        <div className="flex justify-center">
-          <div className="inline-flex rounded-full border border-white/20 bg-white/10 p-1 text-[11px] font-semibold">
+        <div className="relative z-10 mb-3 flex justify-center">
+          <div className="inline-flex rounded-full border border-white/20 bg-[#082225]/80 p-1 text-[11px] font-semibold backdrop-blur-md">
             <button
               type="button"
               onClick={() => setModo("demo")}
-              className={`rounded-full px-3 py-1 transition cursor-pointer ${
+              className={`rounded-full px-3.5 py-1 transition cursor-pointer ${
                 modo === "demo"
                   ? "bg-[#85CED1] text-[#0E3C40]"
                   : "text-white/80 hover:text-white"
@@ -58,7 +83,7 @@ export function HeroPhoneDemo({
                 setModo("video");
                 onPlayVideo();
               }}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 transition cursor-pointer ${
                 modo === "video"
                   ? "bg-[#85CED1] text-[#0E3C40]"
                   : "text-white/80 hover:text-white"
@@ -71,13 +96,18 @@ export function HeroPhoneDemo({
         </div>
       )}
 
-      {/* Moldura limpa de iPhone */}
-      <div className="relative overflow-hidden rounded-[2.4rem] border-[6px] border-[#092629] bg-[#FAF8F3] text-[#35332F] shadow-[0_24px_70px_-18px_rgba(0,0,0,0.6)]">
-        {/* Topo do aparelho */}
-        <div className="flex items-center justify-between bg-[#14555A] px-5 pt-3 pb-3 text-[#FAF8F3]">
-          <span className="text-[10px] font-semibold opacity-80">14:12</span>
-          <div className="h-3 w-16 rounded-full bg-[#092629]" />
-          <span className="text-[10px] font-semibold text-[#85CED1]">Sem senha</span>
+      {/* Moldura Titanium do iPhone */}
+      <div className="relative z-10 overflow-hidden rounded-[2.6rem] border-[7px] border-[#0A2528] bg-[#FAF8F3] text-[#35332F] ring-1 ring-[#85CED1]/35 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)]">
+        {/* Reflexo sutil */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/15 to-transparent" />
+
+        {/* Dynamic Island + barra de status */}
+        <div className="flex items-center justify-between bg-[#0E3C40] px-5 pt-3 pb-3 text-[#FAF8F3]">
+          <span className="text-[10px] font-semibold opacity-90">14:12</span>
+          <div className="h-3.5 w-20 rounded-full bg-[#051618]" />
+          <span className="text-[9px] font-bold uppercase tracking-wide text-[#85CED1]">
+            Ao vivo
+          </span>
         </div>
 
         {modo === "video" && videoUrl ? (
@@ -101,43 +131,42 @@ export function HeroPhoneDemo({
             </video>
           </div>
         ) : (
-          <div className="min-h-[370px] flex flex-col justify-between p-4">
-            <div className="space-y-3">
-              {/* Barra de progresso dos 4 passos */}
-              <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-h-[388px] flex-col justify-between p-4">
+            <div className="space-y-3.5">
+              {/* Stepper */}
+              <div className="flex items-center gap-1.5">
                 {[1, 2, 3, 4].map((n) => (
                   <span
                     key={n}
-                    className={`h-1 flex-1 rounded-full transition-colors ${
+                    className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
                       passo >= n ? "bg-[#14555A]" : "bg-[#E5DCCB]"
                     }`}
                   />
                 ))}
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#14555A]">
                     Barbearia Exemplo
                   </p>
-                  <p className="text-sm font-bold text-[#0E3C40]">
-                    {passo === 1 && "1. Escolha o serviço"}
-                    {passo === 2 && "2. Escolha o barbeiro"}
-                    {passo === 3 && "3. Escolha o horário"}
-                    {passo === 4 && "Horário confirmado!"}
+                  <p className="font-editorial text-2xl leading-tight text-[#0E3C40]">
+                    {passo === 1 && "Escolha o serviço"}
+                    {passo === 2 && "Escolha o barbeiro"}
+                    {passo === 3 && "Escolha o horário"}
+                    {passo === 4 && "Confirmado!"}
                   </p>
                 </div>
                 {passo === 1 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#85CED1]/30 px-2 py-0.5 text-[9px] font-bold text-[#14555A]">
-                    <Sparkles className="h-2.5 w-2.5" />
-                    Toque
+                  <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#14555A] px-2.5 py-1 text-[9px] font-bold text-[#85CED1] shadow-sm">
+                    Toque e teste
                   </span>
                 )}
               </div>
 
               {passo === 1 && (
                 <div className="space-y-2 pt-1">
-                  {SERVICOS.map((s) => (
+                  {SERVICOS.map((s, idx) => (
                     <button
                       key={s.nome}
                       type="button"
@@ -145,17 +174,25 @@ export function HeroPhoneDemo({
                         setServico(s);
                         setPasso(2);
                       }}
-                      className="flex w-full items-center justify-between rounded-xl border border-[#E5DCCB] bg-white px-3.5 py-3 text-left transition hover:border-[#14555A] active:scale-[0.98] cursor-pointer"
+                      className={`group flex w-full items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.98] cursor-pointer ${
+                        idx === 1
+                          ? "border-[#14555A] bg-white shadow-md ring-2 ring-[#85CED1]/40"
+                          : "border-[#E5DCCB] bg-white hover:border-[#14555A]"
+                      }`}
                     >
                       <div>
                         <p className="text-xs font-bold text-[#0E3C40]">{s.nome}</p>
                         <p className="text-[10px] text-[#35332F]/65">{s.duracao}</p>
                       </div>
-                      <span className="rounded-lg bg-[#E5DCCB]/55 px-2 py-1 text-[11px] font-bold tabular-nums text-[#14555A]">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#E5DCCB]/60 px-2 py-1 text-[11px] font-bold tabular-nums text-[#14555A] group-hover:bg-[#14555A] group-hover:text-[#FAF8F3] transition">
                         {s.preco}
+                        <ChevronRight className="h-3 w-3" />
                       </span>
                     </button>
                   ))}
+                  <p className="pt-1 text-center text-[10px] text-[#35332F]/60">
+                    Cliente não baixa app nem cria senha
+                  </p>
                 </div>
               )}
 
@@ -169,18 +206,21 @@ export function HeroPhoneDemo({
                         setBarbeiro(b);
                         setPasso(3);
                       }}
-                      className="flex w-full items-center gap-3 rounded-xl border border-[#E5DCCB] bg-white px-3.5 py-2.5 text-left transition hover:border-[#14555A] active:scale-[0.98] cursor-pointer"
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5DCCB] bg-white px-3.5 py-3 text-left transition hover:border-[#14555A] active:scale-[0.98] cursor-pointer"
                     >
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
-                        style={{ backgroundColor: b.cor }}
-                      >
-                        {b.nome.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#0E3C40]">{b.nome}</p>
-                        <p className="text-[10px] text-[#35332F]/65">{b.tag}</p>
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                          style={{ backgroundColor: b.cor }}
+                        >
+                          {b.nome.slice(0, 2).toUpperCase()}
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold text-[#0E3C40]">{b.nome}</p>
+                          <p className="text-[10px] text-[#35332F]/65">{b.tag}</p>
+                        </div>
                       </div>
+                      <ChevronRight className="h-4 w-4 text-[#14555A]" />
                     </button>
                   ))}
                 </div>
@@ -189,14 +229,14 @@ export function HeroPhoneDemo({
               {passo === 3 && (
                 <div className="space-y-3 pt-1">
                   <div className="flex gap-1.5 text-[10px] font-bold">
-                    <span className="rounded-lg bg-[#14555A] px-2.5 py-1.5 text-[#FAF8F3]">
+                    <span className="rounded-xl bg-[#14555A] px-3 py-1.5 text-[#FAF8F3]">
                       Hoje
                     </span>
-                    <span className="rounded-lg border border-[#E5DCCB] bg-white px-2.5 py-1.5 text-[#35332F]/70">
+                    <span className="rounded-xl border border-[#E5DCCB] bg-white px-3 py-1.5 text-[#35332F]/70">
                       Amanhã
                     </span>
-                    <span className="rounded-lg border border-[#E5DCCB] bg-white px-2.5 py-1.5 text-[#35332F]/70">
-                      Sáb
+                    <span className="rounded-xl border border-[#E5DCCB] bg-white px-3 py-1.5 text-[#35332F]/70">
+                      Sábado
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -208,7 +248,7 @@ export function HeroPhoneDemo({
                           setHora(h);
                           setPasso(4);
                         }}
-                        className="h-11 rounded-xl border border-[#E5DCCB] bg-white text-xs font-bold tabular-nums text-[#0E3C40] transition hover:border-[#14555A] hover:bg-[#85CED1]/20 cursor-pointer"
+                        className="h-12 rounded-xl border border-[#E5DCCB] bg-white text-sm font-bold tabular-nums text-[#0E3C40] transition hover:border-[#14555A] hover:bg-[#85CED1]/25 active:scale-[0.98] cursor-pointer"
                       >
                         {h}
                       </button>
@@ -218,24 +258,26 @@ export function HeroPhoneDemo({
               )}
 
               {passo === 4 && (
-                <div className="space-y-3 pt-2">
-                  <div className="rounded-2xl border border-[#85CED1] bg-[#85CED1]/20 p-3.5 text-center">
-                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#14555A] text-[#FAF8F3]">
-                      <Check className="h-5 w-5" />
+                <div className="space-y-3 pt-1">
+                  <div className="rounded-2xl border border-[#85CED1] bg-[#85CED1]/22 p-4 text-center">
+                    <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14555A] text-[#FAF8F3] shadow-md">
+                      <Check className="h-6 w-6" />
                     </span>
-                    <p className="mt-2 text-xs font-bold text-[#0E3C40]">
+                    <p className="mt-2.5 text-sm font-bold text-[#0E3C40]">
                       {servico.nome} · Hoje às {hora}
                     </p>
-                    <p className="text-[10px] text-[#35332F]/75">
+                    <p className="text-[11px] text-[#35332F]/75">
                       com {barbeiro.nome} · {servico.preco} no local
                     </p>
                   </div>
-                  <div className="flex items-start gap-2 rounded-xl border border-[#14555A]/20 bg-white p-2.5 text-[10px] shadow-sm">
-                    <Bell className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#14555A]" />
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#14555A]/25 bg-white p-3 text-[11px] shadow-md">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#14555A] text-[#85CED1]">
+                      <Bell className="h-3.5 w-3.5" />
+                    </span>
                     <div>
-                      <p className="font-bold text-[#0E3C40]">Aviso no celular do barbeiro</p>
-                      <p className="text-[#35332F]/75">
-                        Novo agendamento: {servico.nome} hoje às {hora}.
+                      <p className="font-bold text-[#0E3C40]">Trimmu · Agora</p>
+                      <p className="text-[#35332F]/80">
+                        Novo horário: {servico.nome} hoje às {hora}.
                       </p>
                     </div>
                   </div>
@@ -244,15 +286,15 @@ export function HeroPhoneDemo({
             </div>
 
             <div className="flex items-center justify-between border-t border-[#E5DCCB] pt-3 text-[10px] text-[#35332F]/65">
-              <span>Simulação interativa</span>
+              <span>Demonstração do link público</span>
               {passo > 1 && (
                 <button
                   type="button"
-                  onClick={reiniciar}
+                  onClick={() => setPasso(1)}
                   className="inline-flex items-center gap-1 font-bold text-[#14555A] hover:underline cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Refazer
+                  Testar de novo
                 </button>
               )}
             </div>
