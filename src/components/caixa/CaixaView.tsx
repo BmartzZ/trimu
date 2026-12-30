@@ -35,6 +35,9 @@ interface CaixaPayload {
     bebidas_centavos: number;
     clube_centavos?: number;
     clube_qtd?: number;
+    vales_vendidos_centavos?: number;
+    vales_vendidos_qtd?: number;
+    vales_abatidos_centavos?: number;
     gorjetas_centavos: number;
     total_descontos_centavos: number;
     comandas_zeradas_qtd: number;
@@ -65,6 +68,8 @@ interface CaixaPayload {
     valor_tabela_centavos: number;
     desconto_centavos: number;
     valor_pago_centavos: number;
+    vale_abatido_centavos?: number;
+    importado_historico?: boolean;
     gorjeta_centavos: number;
     gorjeta_forma: string | null;
     motivo_ajuste: string | null;
@@ -102,6 +107,7 @@ export function CaixaView({
   timeZone: string;
 }) {
   const [dataStr, setDataStr] = useState(initialDate);
+  const [incluirHistorico, setIncluirHistorico] = useState(false);
   const [payload, setPayload] = useState<CaixaPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,9 +131,10 @@ export function CaixaView({
     setError(null);
     setSavedMsg(null);
     try {
-      const res = await fetch(`/api/caixa?data=${encodeURIComponent(targetDate)}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/caixa?data=${encodeURIComponent(targetDate)}${incluirHistorico ? "&incluirHistorico=1" : ""}`,
+        { cache: "no-store" }
+      );
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? "Erro ao carregar caixa do dia.");
@@ -173,10 +180,13 @@ export function CaixaView({
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    fetch(`/api/caixa?data=${encodeURIComponent(dataStr)}`, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
+    fetch(
+      `/api/caixa?data=${encodeURIComponent(dataStr)}${incluirHistorico ? "&incluirHistorico=1" : ""}`,
+      {
+        cache: "no-store",
+        signal: controller.signal,
+      }
+    )
       .then(async (res) => {
         const json = await res.json();
         if (!active) return;
@@ -233,7 +243,7 @@ export function CaixaView({
       active = false;
       controller.abort();
     };
-  }, [dataStr]);
+  }, [dataStr, incluirHistorico]);
 
   const conferidoCentavos: MapaValoresCaixa = emptyMapaValoresCaixa();
   for (const f of FORMAS_PAGAMENTO_COMANDA) {
@@ -312,7 +322,16 @@ export function CaixaView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex h-10 items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-medium text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={incluirHistorico}
+              onChange={(e) => setIncluirHistorico(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-accent"
+            />
+            Incluir histórico importado
+          </label>
           <button
             type="button"
             onClick={() => setDataStr((d) => addDaysToDateStr(d, -1, timeZone))}
@@ -410,6 +429,22 @@ export function CaixaView({
                     <strong className="text-accent-ink">
                       {formatBRL(payload.resumo.clube_centavos ?? 0)}
                     </strong>
+                  </div>
+                )}
+                {(payload.resumo.vales_vendidos_centavos ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-success-ink font-medium">Vales vendidos</span>
+                    <strong className="text-success-ink">
+                      {formatBRL(payload.resumo.vales_vendidos_centavos ?? 0)}
+                    </strong>
+                  </div>
+                )}
+                {(payload.resumo.vales_abatidos_centavos ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-ink-muted">Abatido c/ vale</span>
+                    <span className="text-ink-muted">
+                      −{formatBRL(payload.resumo.vales_abatidos_centavos ?? 0)} (já pago)
+                    </span>
                   </div>
                 )}
               </div>

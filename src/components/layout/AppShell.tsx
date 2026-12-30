@@ -12,6 +12,7 @@ import {
   Copy,
   Crown,
   ExternalLink,
+  Gift,
   History,
   Image as ImageIcon,
   Landmark,
@@ -332,6 +333,12 @@ export function AppShell({
               href: "/app/caixa",
               label: "Caixa diário",
               icon: Landmark,
+              exact: true,
+            },
+            {
+              href: "/app/vales",
+              label: "Vales-presente",
+              icon: Gift,
               exact: true,
             },
             {

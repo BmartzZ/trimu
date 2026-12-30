@@ -34,9 +34,24 @@ async function computeDiaCaixa(
   supabase: Awaited<ReturnType<typeof createClient>>,
   barbeariaId: string,
   dataStr: string,
-  fuso: string
+  fuso: string,
+  incluirHistorico = false
 ) {
   const { startIso, endIso } = getUtcRangeForLocalDate(dataStr, fuso);
+
+  let agsQ = supabase
+    .from("agendamentos")
+    .select(
+      "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, valor_tabela, desconto, gorjeta, gorjeta_forma, forma_pagamento, motivo_ajuste, obs_comanda, status, importado_historico, cliente:clientes(nome), extras:agendamento_extras(id, descricao, tipo_item, quantidade, valor_centavos, comissao_centavos)"
+    )
+    .eq("barbearia_id", barbeariaId)
+    .eq("status", "concluido")
+    .gte("inicio", startIso)
+    .lt("inicio", endIso)
+    .order("inicio", { ascending: true });
+  if (!incluirHistorico) {
+    agsQ = agsQ.eq("importado_historico", false);
+  }
 
   const [
     { data: agsData, error: agsErr },
@@ -44,17 +59,9 @@ async function computeDiaCaixa(
     { data: fechData },
     { data: cfgClube },
     { data: clubeData },
+    { data: valesVendidosData, error: valesVendErr },
   ] = await Promise.all([
-    supabase
-      .from("agendamentos")
-      .select(
-        "id, barbeiro_id, inicio, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, valor_tabela, desconto, gorjeta, gorjeta_forma, forma_pagamento, motivo_ajuste, obs_comanda, status, cliente:clientes(nome), extras:agendamento_extras(id, descricao, tipo_item, quantidade, valor_centavos, comissao_centavos)"
-      )
-      .eq("barbearia_id", barbeariaId)
-      .eq("status", "concluido")
-      .gte("inicio", startIso)
-      .lt("inicio", endIso)
-      .order("inicio", { ascending: true }),
+    agsQ,
     supabase
       .from("barbeiros")
       .select("id, nome, apelido")
@@ -79,6 +86,13 @@ async function computeDiaCaixa(
       .eq("data_pagamento", dataStr)
       .neq("status", "cancelada")
       .order("created_at", { ascending: true }),
+    supabase
+      .from("vales_presente")
+      .select("id, codigo, destinatario_nome, valor_inicial, forma_pagamento, created_at, status")
+      .eq("barbearia_id", barbeariaId)
+      .eq("data_venda", dataStr)
+      .neq("status", "cancelado")
+      .order("created_at", { ascending: true }),
   ]);
 
   if (agsErr) {
@@ -89,18 +103,36 @@ async function computeDiaCaixa(
   const agIds = ags.map((a) => a.id);
 
   let pagamentosRows: { comanda_id: string; forma: string; valor: number }[] = [];
+  const valeUsadoPorComanda = new Map<string, number>();
   if (agIds.length > 0) {
-    const { data: pgData, error: pgErr } = await supabase
-      .from("pagamentos_comanda")
-      .select("comanda_id, forma, valor")
-      .eq("barbearia_id", barbeariaId)
-      .in("comanda_id", agIds);
+    const [{ data: pgData, error: pgErr }, { data: movValeData, error: movValeErr }] =
+      await Promise.all([
+        supabase
+          .from("pagamentos_comanda")
+          .select("comanda_id, forma, valor")
+          .eq("barbearia_id", barbeariaId)
+          .in("comanda_id", agIds),
+        supabase
+          .from("movimentacoes_vale_presente")
+          .select("comanda_id, tipo, valor")
+          .eq("barbearia_id", barbeariaId)
+          .in("comanda_id", agIds)
+          .in("tipo", ["uso", "estorno"]),
+      ]);
     if (!pgErr && pgData) {
       pagamentosRows = pgData.map((p) => ({
         comanda_id: p.comanda_id as string,
         forma: p.forma as string,
         valor: Number(p.valor),
       }));
+    }
+    if (!movValeErr && movValeData) {
+      for (const mv of movValeData) {
+        const cid = mv.comanda_id as string | null;
+        if (!cid) continue;
+        const delta = Math.round(Number(mv.valor ?? 0) * 100) * (mv.tipo === "uso" ? 1 : -1);
+        valeUsadoPorComanda.set(cid, Math.max(0, (valeUsadoPorComanda.get(cid) ?? 0) + delta));
+      }
     }
   }
 
@@ -124,9 +156,11 @@ async function computeDiaCaixa(
   let produtosCentavos = 0;
   let bebidasCentavos = 0;
   let clubeCentavos = 0;
-  let gorjetasCentavos = 0;
+    let gorjetasCentavos = 0;
   let totalRecebidoCentavos = 0;
   let totalDescontosCentavos = 0;
+  let valesVendidosCentavos = 0;
+  let valesAbatidosCentavos = 0;
   let comandasZeradasQtd = 0;
   let comandasDescontoQtd = 0;
 
@@ -195,7 +229,11 @@ async function computeDiaCaixa(
     }
 
     gorjetasCentavos += gorjCent;
-    totalRecebidoCentavos += pagoCent;
+    // B14 Regra 5.6: valor abatido de vale-presente já entrou no caixa na data_venda — NÃO soma de novo!
+    const valeAbatidoComanda = Math.min(pagoCent, valeUsadoPorComanda.get(a.id as string) ?? 0);
+    const pagoNovoComanda = Math.max(0, pagoCent - valeAbatidoComanda);
+    valesAbatidosCentavos += valeAbatidoComanda;
+    totalRecebidoCentavos += pagoNovoComanda;
     totalDescontosCentavos += descCent;
 
     if (pagoCent === 0) comandasZeradasQtd += 1;
@@ -215,6 +253,8 @@ async function computeDiaCaixa(
           : [];
 
     for (const pg of effectivePgs) {
+      // Não duplica valor pago via vale_presente já contabilizado na venda do vale
+      if (pg.forma === "vale_presente" && valeAbatidoComanda > 0) continue;
       esperadoPorForma[pg.forma] += pg.valor_centavos;
       qtdPorForma[pg.forma] += 1;
     }
@@ -228,6 +268,8 @@ async function computeDiaCaixa(
       valor_tabela_centavos: tabelaCent,
       desconto_centavos: descCent,
       valor_pago_centavos: pagoCent,
+      vale_abatido_centavos: valeAbatidoComanda,
+      importado_historico: Boolean((a as { importado_historico?: boolean }).importado_historico),
       gorjeta_centavos: gorjCent,
       gorjeta_forma: (a.gorjeta_forma as string | null) ?? null,
       motivo_ajuste: (a.motivo_ajuste as string | null) ?? null,
@@ -263,6 +305,26 @@ async function computeDiaCaixa(
     };
   });
 
+  // B14 Regra 5.6: Venda do vale-presente pago entra UMA VEZ no caixa na data_venda
+  const valesVendidos = (!valesVendErr && valesVendidosData ? valesVendidosData : []).map((v) => {
+    const valCent = Math.round(Number(v.valor_inicial ?? 0) * 100);
+    const forma = toFormaPagamentoComanda(v.forma_pagamento);
+    if (valCent > 0) {
+      valesVendidosCentavos += valCent;
+      totalRecebidoCentavos += valCent;
+      esperadoPorForma[forma] += valCent;
+      qtdPorForma[forma] += 1;
+    }
+    return {
+      id: v.id as string,
+      codigo: v.codigo as string,
+      destinatario_nome: v.destinatario_nome as string,
+      valor_inicial_centavos: valCent,
+      forma,
+      created_at: v.created_at as string,
+    };
+  });
+
   const porForma = FORMAS_PAGAMENTO_COMANDA.map((f) => ({
     forma: f.value,
     label: f.label,
@@ -290,6 +352,9 @@ async function computeDiaCaixa(
       bebidas_centavos: bebidasCentavos,
       clube_centavos: clubeCentavos,
       clube_qtd: pagamentosClube.length,
+      vales_vendidos_centavos: valesVendidosCentavos,
+      vales_vendidos_qtd: valesVendidos.length,
+      vales_abatidos_centavos: valesAbatidosCentavos,
       gorjetas_centavos: gorjetasCentavos,
       total_descontos_centavos: totalDescontosCentavos,
       comandas_zeradas_qtd: comandasZeradasQtd,
@@ -299,6 +364,7 @@ async function computeDiaCaixa(
     porForma,
     comandas,
     pagamentosClube,
+    valesVendidos,
     conferencia: fechData
       ? {
           id: fechData.id as string,
@@ -324,13 +390,20 @@ export async function GET(request: Request) {
   const fuso = ctx.barbearia.fuso_horario;
   const { searchParams } = new URL(request.url);
   const dataParam = searchParams.get("data");
+  const incluirHistorico = searchParams.get("incluirHistorico") === "1";
   const dataStr =
     dataParam && DATE_RE.test(dataParam) ? dataParam : getTodayDateStr(fuso);
 
   try {
     const supabase = await createClient();
-    const payload = await computeDiaCaixa(supabase, ctx.barbearia.id, dataStr, fuso);
-    return NextResponse.json({ ...payload, fusoHorario: fuso });
+    const payload = await computeDiaCaixa(
+      supabase,
+      ctx.barbearia.id,
+      dataStr,
+      fuso,
+      incluirHistorico
+    );
+    return NextResponse.json({ ...payload, fusoHorario: fuso, incluirHistorico });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro ao carregar caixa.";
     if (msg.includes("fechamentos_caixa") || msg.includes("gorjeta_forma")) {

@@ -114,6 +114,13 @@ export async function POST(
     );
   }
 
+  // B14: Estorna automaticamente saldo de vale-presente vinculado a esta comanda (se houver)
+  if (ag.status === "concluido") {
+    await supabase.rpc("estornar_vale_presente_comanda", {
+      p_comanda_id: id,
+    });
+  }
+
   // Registra motivo explícito e snapshot antes/depois em audit_logs
   if (ag.status === "concluido") {
     const admin = createAdminClient();

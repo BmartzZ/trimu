@@ -3,6 +3,8 @@ import { z } from "zod";
 import { getSessionContext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { validarPagamentosDivididos } from "@/lib/items-and-cash";
+import { getTodayDateStr } from "@/lib/slots";
+import { avaliarStatusVale, normalizeCodigoVale, type StatusValePresente } from "@/lib/vales-presente";
 
 const pagamentoLinhaSchema = z.object({
   forma: z.enum([
@@ -48,6 +50,8 @@ const concluirSchema = z.object({
     .enum(["pix", "credito", "debito", "dinheiro", "outro"])
     .optional()
     .nullable(),
+  valeCodigo: z.string().trim().max(40).optional().nullable(),
+  valeValorCentavos: z.number().int().positive().optional().nullable(),
 });
 
 export async function POST(
@@ -102,6 +106,55 @@ export async function POST(
   }
 
   const supabase = await createClient();
+
+  // B14: Pré-validação do vale-presente pago antes de concluir a comanda
+  const valeCodigoNorm = parsed.data.valeCodigo
+    ? normalizeCodigoVale(parsed.data.valeCodigo)
+    : "";
+  const valeValorCent = parsed.data.valeValorCentavos ?? 0;
+
+  if (valeCodigoNorm && valeValorCent > 0) {
+    const { data: valeRow, error: valeErr } = await supabase
+      .from("vales_presente")
+      .select("id, codigo, saldo_atual, data_validade, status")
+      .eq("barbearia_id", ctx.barbearia.id)
+      .ilike("codigo", valeCodigoNorm)
+      .maybeSingle();
+
+    if (valeErr) {
+      return NextResponse.json(
+        { error: "Execute a migration 0027_prompt12_historico_e_vales.sql no SQL Editor do Supabase." },
+        { status: 500 }
+      );
+    }
+    if (!valeRow) {
+      return NextResponse.json(
+        { error: "Vale-presente não encontrado nesta barbearia." },
+        { status: 404 }
+      );
+    }
+    const saldoCent = Math.round(Number(valeRow.saldo_atual) * 100);
+    const todayStr = getTodayDateStr(ctx.barbearia.fuso_horario || "America/Sao_Paulo");
+    const st = avaliarStatusVale({
+      status: valeRow.status as StatusValePresente,
+      saldoCentavos: saldoCent,
+      dataValidade: valeRow.data_validade as string,
+      todayStr,
+    });
+    if (st === "cancelado") {
+      return NextResponse.json({ error: "Este vale-presente foi cancelado." }, { status: 400 });
+    }
+    if (st === "expirado") {
+      return NextResponse.json({ error: "Este vale-presente está expirado." }, { status: 400 });
+    }
+    if (saldoCent < valeValorCent) {
+      return NextResponse.json(
+        { error: "Saldo do vale-presente insuficiente para o valor informado." },
+        { status: 400 }
+      );
+    }
+  }
+
   const { data, error } = await supabase.rpc("concluir_agendamento_v2", {
     p_agendamento_id: id,
     p_forma_pagamento: formaPrincipal,
@@ -177,6 +230,29 @@ export async function POST(
       { error: "Não foi possível concluir o atendimento." },
       { status: 400 }
     );
+  }
+
+  // B14: Consome o vale-presente atomicamente (FOR UPDATE) após concluir a comanda
+  if (valeCodigoNorm && valeValorCent > 0) {
+    const { data: valeRes, error: consumeErr } = await supabase.rpc(
+      "consumir_vale_presente_comanda",
+      {
+        p_codigo: valeCodigoNorm,
+        p_comanda_id: id,
+        p_valor_centavos: valeValorCent,
+      }
+    );
+    if (consumeErr) {
+      return NextResponse.json(
+        {
+          error:
+            "Comanda concluída, mas não foi possível abater o vale-presente automaticamente. Confira o saldo em /app/vales.",
+          warning: consumeErr.message,
+        },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ ...(data as Record<string, unknown>), vale: valeRes });
   }
 
   return NextResponse.json(data);

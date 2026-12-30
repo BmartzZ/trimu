@@ -56,6 +56,7 @@ export async function GET(request: Request) {
   const defaultFim = addDaysToDateStr(defaultInicio, 6, fuso);
 
   const { searchParams } = new URL(request.url);
+  const incluirHistorico = searchParams.get("incluirHistorico") === "1";
   const inicio =
     searchParams.get("inicio") && DATE_RE.test(searchParams.get("inicio")!)
       ? searchParams.get("inicio")!
@@ -154,7 +155,7 @@ export async function GET(request: Request) {
   let agsPeriodoQuery = supabase
     .from("agendamentos")
     .select(
-      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, gorjeta, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, cliente:clientes(nome), pagamentos:pagamentos_comanda(forma, valor)"
+      "id, barbeiro_id, cliente_id, inicio, fim, duracao_min, servico_nome_snapshot, preco_servico_centavos, valor_extras_centavos, valor_total_centavos, comissao_servico_centavos, comissao_extras_centavos, comissao_total_centavos, valor_tabela, desconto, valor_pago, gorjeta, motivo_ajuste, obs_comanda, status, origem_cliente, forma_pagamento, importado_historico, cliente:clientes(nome), pagamentos:pagamentos_comanda(forma, valor)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .gte("inicio", startIso)
@@ -174,6 +175,11 @@ export async function GET(request: Request) {
     .eq("barbearia_id", ctx.barbearia.id)
     .eq("status", "concluido")
     .order("inicio", { ascending: true });
+  if (!incluirHistorico) {
+    agsPeriodoQuery = agsPeriodoQuery.eq("importado_historico", false);
+    agsPrevQuery = agsPrevQuery.eq("importado_historico", false);
+    historicoQuery = historicoQuery.eq("importado_historico", false);
+  }
   let horariosBarbeirosQuery = supabase
     .from("horarios_barbeiro")
     .select("*")
@@ -202,6 +208,8 @@ export async function GET(request: Request) {
     configTaxasResult,
     assinsClubeResult,
     visitasClubeResult,
+    valesVendidosResult,
+    movValesPeriodoResult,
   ] = await Promise.all([
     barbQuery,
     agsPeriodoQuery,
@@ -263,6 +271,24 @@ export async function GET(request: Request) {
           .from("visitas_clube")
           .select("assinatura_id, barbeiro_atendente_id")
           .eq("barbearia_id", ctx.barbearia.id)
+      : Promise.resolve({ data: null, error: null }),
+    isDono
+      ? supabase
+          .from("vales_presente")
+          .select("valor_inicial, forma_pagamento")
+          .eq("barbearia_id", ctx.barbearia.id)
+          .neq("status", "cancelado")
+          .gte("data_venda", inicio)
+          .lte("data_venda", fim)
+      : Promise.resolve({ data: null, error: null }),
+    isDono
+      ? supabase
+          .from("movimentacoes_vale_presente")
+          .select("comanda_id, tipo, valor")
+          .eq("barbearia_id", ctx.barbearia.id)
+          .in("tipo", ["uso", "estorno"])
+          .gte("created_at", startIso)
+          .lt("created_at", endIso)
       : Promise.resolve({ data: null, error: null }),
   ]);
 
@@ -947,7 +973,36 @@ export async function GET(request: Request) {
     }
   }
 
-  const faturamentoComClube = faturamentoTotal + faturamentoClubeCentavos;
+  // B14 Regra 5.6: Vales-presente vendidos entram UMA VEZ; usos em comandas no período são abatidos (zero dupla contagem!)
+  const valesVendidosCentavosPainel =
+    isDono && !valesVendidosResult.error
+      ? (valesVendidosResult.data ?? []).reduce(
+          (s, v) => s + Math.round(Number(v.valor_inicial ?? 0) * 100),
+          0
+        )
+      : 0;
+  let valesUsadosNoPeriodoCentavos = 0;
+  if (isDono && !movValesPeriodoResult.error) {
+    const idsPeriodo = new Set(concluidosPeriodo.map((a) => a.id));
+    for (const mv of movValesPeriodoResult.data ?? []) {
+      const cid = mv.comanda_id as string | null;
+      if (!cid || !idsPeriodo.has(cid)) continue;
+      const delta = Math.round(Number(mv.valor ?? 0) * 100) * (mv.tipo === "uso" ? 1 : -1);
+      valesUsadosNoPeriodoCentavos += delta;
+    }
+    valesUsadosNoPeriodoCentavos = Math.max(0, valesUsadosNoPeriodoCentavos);
+  }
+  const baseCartaoValesCentavos =
+    isDono && !valesVendidosResult.error
+      ? (valesVendidosResult.data ?? [])
+          .filter((v) => v.forma_pagamento === "credito" || v.forma_pagamento === "debito")
+          .reduce((s, v) => s + Math.round(Number(v.valor_inicial ?? 0) * 100), 0)
+      : 0;
+
+  const faturamentoComClube =
+    Math.max(0, faturamentoTotal - valesUsadosNoPeriodoCentavos) +
+    faturamentoClubeCentavos +
+    valesVendidosCentavosPainel;
   const comissaoComClubeEMinimo =
     comissaoTotal + comissaoClubeTotalCentavos + minimoComplementoTotalCentavos;
 
@@ -959,7 +1014,8 @@ export async function GET(request: Request) {
 
   const b9 = calcularBreakdownLucroB9({
     faturamentoBrutoCentavos: faturamentoComClube,
-    baseCartaoCentavos: baseCartaoCentavos + baseCartaoClubeCentavos,
+    baseCartaoCentavos:
+      baseCartaoCentavos + baseCartaoClubeCentavos + baseCartaoValesCentavos,
     comissaoOriginalCentavos: comissaoComClubeEMinimo,
     custosFixosPeriodoCentavos: custosCalc.centavos,
     impostoPercentual: impostoPct,
@@ -1039,6 +1095,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     isDono,
+    incluirHistorico,
     inicio,
     fim,
     prevInicio,
@@ -1050,6 +1107,8 @@ export async function GET(request: Request) {
       faturamento_servicos_centavos: faturamentoServicos,
       faturamento_extras_centavos: faturamentoExtras,
       clube_receita_centavos: faturamentoClubeCentavos,
+      vales_vendidos_centavos: valesVendidosCentavosPainel,
+      vales_abatidos_centavos: valesUsadosNoPeriodoCentavos,
       minimo_complemento_centavos: minimoComplementoTotalCentavos,
       descontos_centavos: faturamentoDescontosCentavos,
       gorjetas_total_centavos: gorjetasTotalCentavos,

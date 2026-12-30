@@ -173,6 +173,19 @@ export function FechamentoSheet({
     "pix" | "credito" | "debito" | "dinheiro" | "outro"
   >("pix");
 
+  // B14: Vale-presente pago (abatimento sem dupla contagem)
+  const [valeCodigoInput, setValeCodigoInput] = useState("");
+  const [valeValidando, setValeValidando] = useState(false);
+  const [valeErr, setValeErr] = useState<string | null>(null);
+  const [valeValidado, setValeValidado] = useState<{
+    codigo: string;
+    destinatario_nome: string;
+    saldo_atual_centavos: number;
+    data_validade: string;
+    pode_usar: boolean;
+  } | null>(null);
+  const [valeValorInput, setValeValorInput] = useState("");
+
   // Painéis secundários
   const [modoAcao, setModoAcao] = useState<
     "normal" | "falta" | "cancelar" | "remarcar"
@@ -542,6 +555,24 @@ export function FechamentoSheet({
       formaPrincipal = check.formaPrincipal;
     }
 
+    let valeCodigoEnvio: string | null = null;
+    let valeValorEnvio: number | null = null;
+    if (motivoAjuste === "vale_presente" && valeValidado?.pode_usar) {
+      const valCent = parseMoneyInputToCentavos(valeValorInput);
+      const maxVale = Math.min(valeValidado.saldo_atual_centavos, totalAtendimento);
+      const finalCent = valCent !== null && valCent > 0 ? valCent : maxVale;
+      if (finalCent > valeValidado.saldo_atual_centavos) {
+        setError("O valor a abater do vale-presente é maior que o saldo disponível.");
+        return;
+      }
+      if (finalCent > totalAtendimento) {
+        setError("O valor a abater do vale-presente não pode passar o total da comanda.");
+        return;
+      }
+      valeCodigoEnvio = valeValidado.codigo;
+      valeValorEnvio = finalCent;
+    }
+
     const ok = await runAction(
       `/api/agenda/agendamentos/${agendamentoId}/concluir`,
       {
@@ -560,6 +591,8 @@ export function FechamentoSheet({
           pagamentos: pagamentosPayload,
           gorjetaCentavos,
           gorjetaForma: gorjetaCentavos > 0 ? gorjetaForma : null,
+          valeCodigo: valeCodigoEnvio,
+          valeValorCentavos: valeValorEnvio,
         }),
       }
     );
@@ -571,6 +604,10 @@ export function FechamentoSheet({
       setDividirPagamento(false);
       setValorForma1("");
       setGorjetaInput("");
+      setValeCodigoInput("");
+      setValeValidado(null);
+      setValeErr(null);
+      setValeValorInput("");
       setModoAcao("normal");
     }
   }
@@ -1535,13 +1572,6 @@ export function FechamentoSheet({
                             </button>
                           ))}
                         </div>
-                        {motivoAjuste === "vale_presente" && (
-                          <p className="rounded-lg border border-info-border bg-info-bg px-2.5 py-1.5 text-[11px] text-info-ink">
-                            <strong>Vale-presente pago:</strong> a comissão é
-                            calculada normalmente sobre o valor de tabela (
-                            {formatBRL(totalAtendimento)}).
-                          </p>
-                        )}
                         {motivoAjuste === "voucher_cortesia" && (
                           <p className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
                             Cortesia: comissão zerada (R$ 0,00).
@@ -1553,6 +1583,116 @@ export function FechamentoSheet({
                               Preencha as notas da comanda abaixo explicando o motivo.
                             </p>
                           )}
+                      </div>
+                    )}
+
+                    {/* B14: Painel de validação do vale-presente pago (visível mesmo em valor cheio!) */}
+                    {motivoAjuste === "vale_presente" && (
+                      <div className="space-y-2 rounded-xl border border-info-border bg-info-bg p-3 text-[11px] text-info-ink">
+                        <p>
+                          <strong>Vale-presente pago:</strong> não duplica no
+                          faturamento (já entrou na venda) e gera comissão normal
+                          sobre {formatBRL(totalAtendimento)}.
+                        </p>
+                        <div className="flex gap-1.5">
+                          <input
+                            value={valeCodigoInput}
+                            onChange={(e) => {
+                              setValeCodigoInput(e.target.value.toUpperCase());
+                              setValeErr(null);
+                            }}
+                            placeholder="Código (VP-XXXX-XXXX)"
+                            className="h-8 flex-1 rounded-lg border border-info-border bg-surface px-2.5 font-mono text-[11px] uppercase text-ink focus:border-accent focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={valeValidando || !valeCodigoInput.trim()}
+                            onClick={async () => {
+                              setValeValidando(true);
+                              setValeErr(null);
+                              setValeValidado(null);
+                              try {
+                                const res = await fetch(
+                                  `/api/vales/consultar?codigo=${encodeURIComponent(valeCodigoInput.trim())}`
+                                );
+                                const json = await res.json();
+                                if (!res.ok) {
+                                  setValeErr(json.error ?? "Vale não encontrado.");
+                                  return;
+                                }
+                                const v = json.vale;
+                                setValeValidado(v);
+                                if (v.pode_usar) {
+                                  const abat = Math.min(v.saldo_atual_centavos, totalAtendimento);
+                                  setValeValorInput(centavosToInput(abat));
+                                  setValorPagoEditado(centavosToInput(totalAtendimento));
+                                  setDescontoEditado(null);
+                                  setFormaPagamento("vale_presente");
+                                  if (abat < totalAtendimento) {
+                                    setDividirPagamento(true);
+                                    setValorForma1(centavosToInput(abat));
+                                    setForma2("pix");
+                                  } else {
+                                    setDividirPagamento(false);
+                                  }
+                                } else {
+                                  setValeErr(`Este vale não está disponível (${v.status}).`);
+                                }
+                              } catch {
+                                setValeErr("Erro ao validar código.");
+                              } finally {
+                                setValeValidando(false);
+                              }
+                            }}
+                            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-accent px-2.5 text-[11px] font-bold text-on-accent disabled:opacity-50 cursor-pointer"
+                          >
+                            {valeValidando ? "..." : "Validar"}
+                          </button>
+                        </div>
+                        {valeErr && (
+                          <p className="font-semibold text-danger-ink">{valeErr}</p>
+                        )}
+                        {valeValidado?.pode_usar && (
+                          <div className="space-y-1.5 rounded-lg bg-surface p-2 text-ink">
+                            <p className="text-[11px]">
+                              <strong>{valeValidado.destinatario_nome}</strong> · Saldo:{" "}
+                              <strong className="tabular-nums text-success-ink">
+                                {formatBRL(valeValidado.saldo_atual_centavos)}
+                              </strong>
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] text-ink-muted">Abater (R$):</span>
+                              <input
+                                inputMode="decimal"
+                                value={valeValorInput}
+                                onChange={(e) => {
+                                  setValeValorInput(e.target.value);
+                                  const abat = parseMoneyInputToCentavos(e.target.value);
+                                  if (abat !== null && abat > 0 && abat < totalAtendimento) {
+                                    setDividirPagamento(true);
+                                    setValorForma1(centavosToInput(abat));
+                                  } else if (abat === totalAtendimento) {
+                                    setDividirPagamento(false);
+                                  }
+                                }}
+                                className="h-7 w-24 rounded border border-border-subtle bg-input px-2 text-xs font-bold tabular-nums focus:border-accent focus:outline-none"
+                              />
+                              {(() => {
+                                const abat = parseMoneyInputToCentavos(valeValorInput) ?? 0;
+                                const comp = Math.max(0, totalAtendimento - abat);
+                                return comp > 0 ? (
+                                  <span className="text-[10px] font-semibold text-warning-ink tabular-nums">
+                                    Complemento: {formatBRL(comp)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold text-success-ink">
+                                    Cobre 100% da comanda
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

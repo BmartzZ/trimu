@@ -173,6 +173,7 @@ export function ComissoesView({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmUnlockId, setConfirmUnlockId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [incluirHistorico, setIncluirHistorico] = useState(false);
 
   const reload = useCallback(() => {
     setRefreshTick((t) => t + 1);
@@ -184,9 +185,12 @@ export function ComissoesView({
     const onLogout = () => controller.abort();
     window.addEventListener(LOGOUT_EVENT, onLogout);
 
-    fetch(`/api/comissoes?inicio=${inicio}&fim=${fim}`, {
-      signal: controller.signal,
-    })
+    fetch(
+      `/api/comissoes?inicio=${inicio}&fim=${fim}${incluirHistorico ? "&incluirHistorico=1" : ""}`,
+      {
+        signal: controller.signal,
+      }
+    )
       .then(async (res) => {
         if (isLoggingOut()) {
           controller.abort();
@@ -216,7 +220,7 @@ export function ComissoesView({
       window.removeEventListener(LOGOUT_EVENT, onLogout);
       controller.abort();
     };
-  }, [inicio, fim, refreshTick]);
+  }, [inicio, fim, incluirHistorico, refreshTick]);
 
   function aplicarPreset(tipo: "semana" | "passada" | "mes") {
     if (tipo === "semana") {
@@ -379,6 +383,20 @@ export function ComissoesView({
           <DatePicker size="sm" value={inicio} onChange={setInicio} />
           <span className="text-xs text-ink-muted">até</span>
           <DatePicker size="sm" value={fim} onChange={(v) => { setLoading(true); setFim(v); }} />
+          {isDono && (
+            <label className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={incluirHistorico}
+                onChange={(e) => {
+                  setLoading(true);
+                  setIncluirHistorico(e.target.checked);
+                }}
+                className="h-3.5 w-3.5 rounded accent-accent"
+              />
+              Histórico importado
+            </label>
+          )}
           {loading && payload && (
             <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />

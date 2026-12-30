@@ -30,6 +30,7 @@ import { isLoggingOut, LOGOUT_EVENT } from "@/lib/logout-signal";
 import { emitSessionExpired } from "@/components/layout/SessionGuard";
 import { Select } from "@/components/ui/Select";
 import { ModalImportarClientes } from "@/components/clientes/ModalImportarClientes";
+import { ModalImportarHistorico } from "@/components/clientes/ModalImportarHistorico";
 import { ModalNovoCliente } from "@/components/clientes/ModalNovoCliente";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
@@ -76,6 +77,7 @@ interface HistoricoItem {
   status: StatusAgendamento;
   forma_pagamento: FormaPagamento | null;
   origem_cliente: OrigemCliente;
+  importado_historico?: boolean;
   barbeiro_nome: string;
 }
 
@@ -121,6 +123,7 @@ export function ClientesView({
   // Modal de edição e histórico
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importHistOpen, setImportHistOpen] = useState(false);
   const [novoOpen, setNovoOpen] = useState(false);
 
   useEffect(() => {
@@ -208,6 +211,14 @@ export function ClientesView({
           >
             <Upload className="h-4 w-4" />
             Importar clientes
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportHistOpen(true)}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 text-xs font-bold text-ink shadow-calm transition hover:border-accent/50 cursor-pointer"
+          >
+            <History className="h-4 w-4 text-accent" />
+            Importar histórico
           </button>
         </div>
       </div>
@@ -473,6 +484,14 @@ export function ClientesView({
         <ModalImportarClientes
           open={importOpen}
           onClose={() => setImportOpen(false)}
+          onImported={() => setRefreshTick((t) => t + 1)}
+        />
+      )}
+
+      {importHistOpen && (
+        <ModalImportarHistorico
+          open={importHistOpen}
+          onClose={() => setImportHistOpen(false)}
           onImported={() => setRefreshTick((t) => t + 1)}
         />
       )}
@@ -846,6 +865,11 @@ function ClienteDetalheModal({
                             <span className="font-normal text-ink-muted">
                               · {h.barbeiro_nome}
                             </span>
+                            {h.importado_historico && (
+                              <span className="ml-1.5 rounded border border-info-border bg-info-bg px-1.5 py-[1px] text-[9px] font-semibold text-info-ink">
+                                Histórico importado
+                              </span>
+                            )}
                           </p>
                           <p className="tabular-nums text-[11px] text-ink-muted">
                             {formatDateShortPt(getLocalDateStr(h.inicio), fuso)} às{" "}

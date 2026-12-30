@@ -399,6 +399,7 @@ export function PainelView({
 
   const [inicio, setInicio] = useState(thisMonday);
   const [fim, setFim] = useState(thisSunday);
+  const [incluirHistorico, setIncluirHistorico] = useState(false);
   const [preset, setPreset] = useState<
     "semana" | "passada" | "mes" | "ano" | "custom"
   >("semana");
@@ -419,9 +420,12 @@ export function PainelView({
     const onLogout = () => controller.abort();
     window.addEventListener(LOGOUT_EVENT, onLogout);
 
-    fetch(`/api/painel?inicio=${inicio}&fim=${fim}`, {
-      signal: controller.signal,
-    })
+    fetch(
+      `/api/painel?inicio=${inicio}&fim=${fim}${incluirHistorico ? "&incluirHistorico=1" : ""}`,
+      {
+        signal: controller.signal,
+      }
+    )
       .then(async (res) => {
         if (isLoggingOut()) {
           controller.abort();
@@ -451,7 +455,7 @@ export function PainelView({
       window.removeEventListener(LOGOUT_EVENT, onLogout);
       controller.abort();
     };
-  }, [inicio, fim, refreshTick]);
+  }, [inicio, fim, incluirHistorico, refreshTick]);
 
   async function definirOrigemRapida(
     agendamentoId: string,
@@ -713,6 +717,20 @@ export function PainelView({
               setFim(val);
             }}
           />
+          {isDono && (
+            <label className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-input px-2.5 text-[11px] font-medium text-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={incluirHistorico}
+                onChange={(e) => {
+                  setLoading(true);
+                  setIncluirHistorico(e.target.checked);
+                }}
+                className="h-3.5 w-3.5 rounded accent-accent"
+              />
+              Histórico importado
+            </label>
+          )}
           {loading && payload && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft/60 px-2.5 py-1 text-[11px] font-medium text-accent-ink">
               <Loader2 className="h-3 w-3 animate-spin" />

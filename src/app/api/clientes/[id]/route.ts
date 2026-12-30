@@ -61,7 +61,7 @@ export async function GET(
     supabase
       .from("agendamentos")
       .select(
-        "id, inicio, servico_nome_snapshot, valor_total_centavos, preco_servico_centavos, status, forma_pagamento, origem_cliente, barbeiro:barbeiros(nome, apelido)"
+        "id, inicio, servico_nome_snapshot, valor_total_centavos, preco_servico_centavos, status, forma_pagamento, origem_cliente, importado_historico, barbeiro:barbeiros(nome, apelido)"
       )
       .eq("barbearia_id", ctx.barbearia.id)
       .eq("cliente_id", id)
@@ -89,6 +89,7 @@ export async function GET(
       status: h.status as StatusAgendamento,
       forma_pagamento: (h.forma_pagamento as FormaPagamento | null) ?? null,
       origem_cliente: (h.origem_cliente as OrigemCliente) ?? "nao_informada",
+      importado_historico: Boolean((h as { importado_historico?: boolean }).importado_historico),
       barbeiro_nome:
         (barb as { apelido?: string | null; nome?: string } | null)?.apelido ||
         (barb as { nome?: string } | null)?.nome ||
