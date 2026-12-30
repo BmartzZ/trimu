@@ -118,7 +118,7 @@ export function AppShell({
   const fetchNotificacoes = useCallback(async (force = false, showSpinner = true) => {
     if (isLoggingOut()) return;
     const now = Date.now();
-    if (!force && now - lastFetchRef.current < 15_000) return;
+    if (!force && now - lastFetchRef.current < 60_000) return;
     lastFetchRef.current = now;
     if (showSpinner) setNotifLoading(true);
     try {

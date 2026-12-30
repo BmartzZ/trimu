@@ -15,7 +15,7 @@ const displayFont = Bricolage_Grotesque({
   display: "swap",
 });
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Trimmu — Saiba quanto sobra no fim do dia, sem brigar por comissão",

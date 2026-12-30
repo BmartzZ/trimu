@@ -114,6 +114,19 @@ export async function GET(request: Request) {
     horBarbQuery = horBarbQuery.in("barbeiro_id", barbeiroIdsFiltro);
   }
 
+  const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  let faltasQuery = supabase
+    .from("agendamentos")
+    .select("cliente_id")
+    .eq("barbearia_id", ctx.barbearia.id)
+    .eq("status", "falta")
+    .gte("inicio", ninetyDaysAgo)
+    .limit(2000);
+
+  if (barbeiroIdsFiltro) {
+    faltasQuery = faltasQuery.in("barbeiro_id", barbeiroIdsFiltro);
+  }
+
   const [
     { data: barbeiros },
     { data: servicos },
@@ -123,6 +136,7 @@ export async function GET(request: Request) {
     { data: agendamentos },
     { data: excecoesCalendario },
     { data: cfgRow },
+    { data: faltasData },
   ] = await Promise.all([
     barbQuery,
     supabase
@@ -156,6 +170,7 @@ export async function GET(request: Request) {
       .select("limite_faltas_alerta")
       .eq("barbearia_id", ctx.barbearia.id)
       .maybeSingle<{ limite_faltas_alerta: number }>(),
+    faltasQuery,
   ]);
 
   const bloqueiosFiltrados = ((bloqueios ?? []) as BloqueioAgenda[]).filter((bl) => {
@@ -171,23 +186,17 @@ export async function GET(request: Request) {
     };
   });
 
-  // C8: Contagem de faltas nos últimos 90 dias para destacar alerta nos cards da agenda
+  // C8: Contagem de faltas nos últimos 90 dias (já buscada em paralelo, sem waterfall!)
   const limiteFaltasAlerta = Number(cfgRow?.limite_faltas_alerta ?? 2);
   const faltasPorCliente: Record<string, number> = {};
-  const clienteIds = Array.from(
-    new Set(normalizedAgs.map((a) => a.cliente_id).filter(Boolean))
+  const clienteIdSet = new Set(
+    normalizedAgs.map((a) => a.cliente_id).filter(Boolean)
   );
-  if (clienteIds.length > 0 && limiteFaltasAlerta > 0) {
-    const ninetyDaysAgo = new Date(Date.now() - 90 * 86_400_000).toISOString();
-    const { data: faltasData } = await supabase
-      .from("agendamentos")
-      .select("cliente_id")
-      .eq("barbearia_id", ctx.barbearia.id)
-      .eq("status", "falta")
-      .in("cliente_id", clienteIds)
-      .gte("inicio", ninetyDaysAgo);
+  if (clienteIdSet.size > 0 && limiteFaltasAlerta > 0) {
     for (const f of (faltasData ?? []) as { cliente_id: string }[]) {
-      faltasPorCliente[f.cliente_id] = (faltasPorCliente[f.cliente_id] ?? 0) + 1;
+      if (clienteIdSet.has(f.cliente_id)) {
+        faltasPorCliente[f.cliente_id] = (faltasPorCliente[f.cliente_id] ?? 0) + 1;
+      }
     }
   }
 

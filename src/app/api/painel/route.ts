@@ -169,7 +169,7 @@ export async function GET(request: Request) {
   let historicoQuery = supabase
     .from("agendamentos")
     .select(
-      "cliente_id, barbeiro_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, cliente:clientes(id, nome, telefone_whatsapp, origem_inicial)"
+      "cliente_id, barbeiro_id, servico_nome_snapshot, preco_servico_centavos, duracao_min, inicio, cliente:clientes(id, nome, telefone_whatsapp)"
     )
     .eq("barbearia_id", ctx.barbearia.id)
     .eq("status", "concluido")
