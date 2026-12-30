@@ -365,7 +365,7 @@ export function AppShell({
             },
             {
               href: "/app/config/galeria",
-              label: "Galeria",
+              label: "Página de agendamento",
               icon: ImageIcon,
               exact: true,
             },
@@ -468,7 +468,7 @@ export function AppShell({
         { href: "/app/config/barbearia", label: "Barbearia", icon: Settings, exact: true },
         { href: "/app/config/horarios", label: "Horários", icon: Clock, exact: true },
         { href: "/app/config/servicos", label: "Serviços", icon: Scissors, exact: true },
-        { href: "/app/config/galeria", label: "Galeria", icon: ImageIcon, exact: true },
+        { href: "/app/config/galeria", label: "Página de agendamento", icon: ImageIcon, exact: true },
         { href: "/app/estoque", label: "Estoque", icon: Package, exact: true },
         { href: "/app/clube", label: "Clube", icon: Crown, exact: true },
         { href: "/app/config/barbeiros", label: "Barbeiros", icon: Users, exact: true },
