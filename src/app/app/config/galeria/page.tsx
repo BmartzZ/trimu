@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ExternalLink, Scissors, Users } from "lucide-react";
+import { Scissors, Users } from "lucide-react";
 import { requireDono } from "@/lib/auth";
 import { getRequestAppUrl } from "@/lib/url";
-import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { SlugEditorCard } from "@/components/config/SlugEditorCard";
 import { CapaEditorCard } from "@/components/config/CapaEditorCard";
 import { GaleriaManager } from "@/components/galeria/GaleriaManager";
 
@@ -13,34 +13,11 @@ export const metadata = {
 export default async function ConfigGaleriaPage() {
   const ctx = await requireDono();
   const appUrl = await getRequestAppUrl();
-  const linkPublico = `${appUrl.replace(/\/$/, "")}/${ctx.barbearia.slug}`;
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho com atalho para ver o resultado na hora */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-5 shadow-calm sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-ink">
-            Página de agendamento
-          </h2>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Personalize tudo o que seus clientes veem ao abrir o link{" "}
-            <strong className="font-mono text-ink">/{ctx.barbearia.slug}</strong>.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyLinkButton value={linkPublico} label="Copiar link" />
-          <a
-            href={`/${ctx.barbearia.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-on-accent transition hover:bg-accent-hover"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Abrir página pública
-          </a>
-        </div>
-      </div>
+      {/* Endereço do link + prévia rápida */}
+      <SlugEditorCard appUrl={appUrl} initialSlug={ctx.barbearia.slug} />
 
       {/* Capa do topo do link público */}
       <CapaEditorCard

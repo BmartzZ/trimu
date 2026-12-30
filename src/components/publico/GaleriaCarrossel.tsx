@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   deveAnimarCarrossel,
@@ -23,7 +24,8 @@ export interface PublicGaleriaFoto {
  * Faixa baixa "Nossos trabalhos" (Passo 1 do link público):
  * - Escondida se vazia.
  * - Movimento lento automático (~4s/item) quando >= 4 fotos.
- * - Pausa ao tocar/hover, permite arrastar e respeita prefers-reduced-motion.
+ * - Lightbox renderizado via createPortal(document.body) para sempre abrir
+ *   centralizado na frente da tela no mobile (mesmo dentro de seções animadas).
  */
 export function GaleriaCarrossel({ fotos }: { fotos: PublicGaleriaFoto[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -35,6 +37,16 @@ export function GaleriaCarrossel({ fotos }: { fotos: PublicGaleriaFoto[] }) {
   const displayList = animar ? [...fotos, ...fotos] : fotos;
 
   useEscapeKey(lightboxIdx !== null, () => setLightboxIdx(null));
+
+  // Travar rolagem de fundo no mobile enquanto o lightbox estiver aberto
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [lightboxIdx]);
 
   useEffect(() => {
     if (!animar) return;
@@ -52,7 +64,6 @@ export function GaleriaCarrossel({ fotos }: { fotos: PublicGaleriaFoto[] }) {
       if (pausedRef.current || !el) return;
       const halfWidth = el.scrollWidth / 2;
       if (halfWidth <= 0) return;
-      // Volta suavemente ao início sem salto visível
       if (el.scrollLeft >= halfWidth - 4) {
         el.scrollTo({ left: 0, behavior: "auto" });
       } else {
@@ -73,9 +84,7 @@ export function GaleriaCarrossel({ fotos }: { fotos: PublicGaleriaFoto[] }) {
         <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
           Nossos trabalhos
         </p>
-        <span className="text-[10px] text-ink-muted">
-          Toque para ampliar
-        </span>
+        <span className="text-[10px] text-ink-muted">Toque para ampliar</span>
       </div>
 
       <div
@@ -130,78 +139,84 @@ export function GaleriaCarrossel({ fotos }: { fotos: PublicGaleriaFoto[] }) {
         })}
       </div>
 
-      {/* Lightbox tela cheia */}
-      {activeFoto && lightboxIdx !== null && (
-        <div
-          onClick={() => setLightboxIdx(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
-        >
+      {/* Lightbox sempre via Portal no document.body — nunca deslocado no mobile */}
+      {activeFoto &&
+        lightboxIdx !== null &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Visualizar foto"
-            onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[90dvh] w-full max-w-xl flex-col items-center gap-3"
+            onClick={() => setLightboxIdx(null)}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 p-4"
           >
-            <button
-              type="button"
-              onClick={() => setLightboxIdx(null)}
-              aria-label="Fechar"
-              className="absolute right-0 top-0 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black cursor-pointer"
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Visualizar foto"
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex max-h-[90dvh] w-full max-w-xl flex-col items-center gap-3"
             >
-              <X className="h-5 w-5" />
-            </button>
-
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={
-                showAntes && activeFoto.imagem_antes_url
-                  ? activeFoto.imagem_antes_url
-                  : activeFoto.url
-              }
-              alt={activeFoto.legenda || GALERIA_CATEGORIA_LABELS[activeFoto.categoria]}
-              className="max-h-[72dvh] w-auto rounded-2xl object-contain"
-            />
-
-            <div className="flex w-full items-center justify-between gap-2 text-xs text-white">
               <button
                 type="button"
-                onClick={() => {
-                  setShowAntes(false);
-                  setLightboxIdx((lightboxIdx - 1 + fotos.length) % fotos.length);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                onClick={() => setLightboxIdx(null)}
+                aria-label="Fechar"
+                className="absolute right-0 top-0 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black cursor-pointer"
               >
-                <ChevronLeft className="h-5 w-5" />
+                <X className="h-5 w-5" />
               </button>
-              <div className="text-center">
-                <p className="font-semibold">
-                  {activeFoto.legenda || GALERIA_CATEGORIA_LABELS[activeFoto.categoria]}
-                </p>
-                {activeFoto.imagem_antes_url && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAntes((v) => !v)}
-                    className="mt-1 rounded-full bg-accent px-3 py-0.5 text-[10px] font-bold text-on-accent cursor-pointer"
-                  >
-                    {showAntes ? "Ver Depois" : "Ver Antes"}
-                  </button>
-                )}
+
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  showAntes && activeFoto.imagem_antes_url
+                    ? activeFoto.imagem_antes_url
+                    : activeFoto.url
+                }
+                alt={activeFoto.legenda || GALERIA_CATEGORIA_LABELS[activeFoto.categoria]}
+                className="max-h-[72dvh] w-auto max-w-full rounded-2xl object-contain"
+              />
+
+              <div className="flex w-full items-center justify-between gap-2 text-xs text-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAntes(false);
+                    setLightboxIdx((lightboxIdx - 1 + fotos.length) % fotos.length);
+                  }}
+                  aria-label="Foto anterior"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <div className="text-center">
+                  <p className="font-semibold">
+                    {activeFoto.legenda || GALERIA_CATEGORIA_LABELS[activeFoto.categoria]}
+                  </p>
+                  {activeFoto.imagem_antes_url && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAntes((v) => !v)}
+                      className="mt-1 rounded-full bg-accent px-3 py-0.5 text-[10px] font-bold text-on-accent cursor-pointer"
+                    >
+                      {showAntes ? "Ver Depois" : "Ver Antes"}
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAntes(false);
+                    setLightboxIdx((lightboxIdx + 1) % fotos.length);
+                  }}
+                  aria-label="Próxima foto"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAntes(false);
-                  setLightboxIdx((lightboxIdx + 1) % fotos.length);
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

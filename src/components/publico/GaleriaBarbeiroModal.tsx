@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   GALERIA_CATEGORIA_LABELS,
@@ -31,6 +32,15 @@ export function GaleriaBarbeiroModal({
     else onClose();
   });
 
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
   const categorias = useMemo(
     () => Array.from(new Set(fotos.map((f) => f.categoria))),
     [fotos]
@@ -41,14 +51,14 @@ export function GaleriaBarbeiroModal({
     [fotos, filtro]
   );
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const activeFoto = lightboxIdx !== null ? filtradas[lightboxIdx] : null;
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
-      className="animate-trimu-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4 sm:backdrop-blur-[2px]"
     >
       <div
         role="dialog"
@@ -76,7 +86,6 @@ export function GaleriaBarbeiroModal({
           </button>
         </div>
 
-        {/* Filtro por categoria */}
         {categorias.length > 1 && (
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-border-subtle px-5 py-2.5">
             <button
@@ -157,7 +166,7 @@ export function GaleriaBarbeiroModal({
             e.stopPropagation();
             setLightboxIdx(null);
           }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/92 p-4"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/94 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -166,7 +175,8 @@ export function GaleriaBarbeiroModal({
             <button
               type="button"
               onClick={() => setLightboxIdx(null)}
-              className="absolute right-0 top-0 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
+              aria-label="Fechar foto"
+              className="absolute right-0 top-0 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -178,7 +188,7 @@ export function GaleriaBarbeiroModal({
                   : activeFoto.url
               }
               alt={activeFoto.legenda || GALERIA_CATEGORIA_LABELS[activeFoto.categoria]}
-              className="max-h-[72dvh] w-auto rounded-2xl object-contain"
+              className="max-h-[72dvh] w-auto max-w-full rounded-2xl object-contain"
             />
             <div className="flex w-full items-center justify-between gap-2 text-xs text-white">
               <button
@@ -187,7 +197,8 @@ export function GaleriaBarbeiroModal({
                   setShowAntes(false);
                   setLightboxIdx((lightboxIdx - 1 + filtradas.length) % filtradas.length);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 cursor-pointer"
+                aria-label="Foto anterior"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 cursor-pointer"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -211,7 +222,8 @@ export function GaleriaBarbeiroModal({
                   setShowAntes(false);
                   setLightboxIdx((lightboxIdx + 1) % filtradas.length);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 cursor-pointer"
+                aria-label="Próxima foto"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 cursor-pointer"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -219,6 +231,7 @@ export function GaleriaBarbeiroModal({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
